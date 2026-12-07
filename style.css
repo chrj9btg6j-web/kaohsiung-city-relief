@@ -90,3 +90,14 @@ summary::-webkit-details-marker{display:none}
 .hidden-controls #hide-ui{background:var(--panel);border:1px solid var(--edge)}
 @media(max-width:550px){.view-quick{top:calc(115px + env(safe-area-inset-top))}}
 #map>.cesium-viewer,#map .cesium-viewer-cesiumWidgetContainer,#map .cesium-widget,#map .cesium-widget>canvas{display:block;width:100%;height:100%}
+
+.analysis-panel{position:absolute;z-index:3;left:max(166px,calc(env(safe-area-inset-left) + 165px));top:calc(127px + env(safe-area-inset-top));background:var(--panel);border:1px solid var(--edge);border-radius:8px}
+.analysis-panel summary{display:flex;align-items:center;gap:7px;padding:9px 11px;cursor:pointer;list-style:none;min-height:42px;font-size:.85rem}
+.analysis-panel[open]{max-width:min(218px,calc(100vw - 20px))}
+#analysis-content{padding:4px 8px;display:grid;gap:5px}
+#analysis-content button,#analysis-content select{color:var(--text);font:inherit;background:var(--panel)}
+.measure-legend{z-index:2;position:absolute;left:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:calc(100vw - 83px);padding:.42rem .55rem;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:7px;font-size:.75rem}
+.measure-tip{display:grid;gap:2px}
+.hidden-controls :is(.analysis-panel,.measure-legend,.measure-tip){visibility:hidden!important;pointer-events:none!important}
+@media(max-width:550px){.analysis-panel{top:calc(115px + env(safe-area-inset-top));font-size:.78rem}.analysis-panel[open]{left:12px}.analysis-panel summary{font-size:.78rem}}
+@media(max-width:340px){.analysis-panel{top:calc(165px + env(safe-area-inset-top));left:12px}}

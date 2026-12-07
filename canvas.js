@@ -34,6 +34,7 @@ window.KHCanvas=async function(){
  const state=window.KH_PENDING_BOOKMARK;window.KH_PENDING_BOOKMARK=null;
  window.KHSceneDetail.layers().then(x=>{sceneDetail=x;nice()});
  const pointerActive=new Map();
+ let setMeasureTap=()=>false;
  let angle=.30,pitch=.83,zoom=1,ox=0,oy=0,queued=false,mode='clean',gap=64,pick=-1,focusX=0,focusY=0;
  const defs=[['terrain','地形','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['sidewalk','人行道','#e9d5b4'],['median','分隔島','#8fa483'],['marking','已核對標線','#e6d7a7'],['crosswalk','斑馬線（依圖資）','#f6eee1'],['bridge','道路橋梁','#859eb7'],['dagang','大港橋','#e8ddbd'],['lamp','路燈','#687481'],['signal','交通號誌','#383d42'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
  const flags=Object.fromEntries(defs.map(d=>[d[0],d[0]==='terrain'?window.KHUI?.terrainOn()??true:true])), paint={park:'#70a080',open:'#b1ba85',road:'#606568',bridge:'#565b60',rail:'#976d8c'};
@@ -119,6 +120,73 @@ window.KHCanvas=async function(){
     }
     ctx.strokeStyle='#948e77';ctx.lineWidth=.65;ctx.stroke(edges);
    }
+  };
+  let measureHits=[];
+  const metrics=window.KHAnalytics?.get();
+  const drawPopulation=project=>{
+   if(!metrics?.showPopulation)return;
+   const rows=metrics.population?.rows??metrics.population?.data??(Array.isArray(metrics.population)?metrics.population:[]);
+   for(const row of rows){
+    const parts=row[3],sty=window.KHAnalytics.stylePopulation(row);if(!sty||!parts?.length)continue;
+    const tint=sty.color||sty.fill;if(!tint)continue;
+    for(const rs of parts){
+     const p0=rs[0]?.[0];if(!p0)continue;
+     const rr=project(...p0,h(...p0)), m=600*size+85;
+     if(rr[0]<-m||rr[0]>wid+m||rr[1]<-m||rr[1]>hei+m)continue;
+     const lift=metrics.populationMode==='steps'?(sty.height??sty.heightM??((sty.index??sty.classIndex??sty.bin??0)+1)*7):0;
+     const zz=([x,y])=>h(x,y)+.38+lift;
+     if(lift&&T>.09&&lift*size*T>1.1){
+      for(const r of rs)for(let i=0;i<r.length;i++){
+       const a=r[i],b=r[(i+1)%r.length];
+       flip(project,[[...a,zz(a)-lift],[...b,zz(b)-lift],[...b,zz(b)],[...a,zz(a)]],tint+'8d');
+      }
+     }
+     polyDetail(rs,project,zz,tint+(lift?'b9':'ca'));
+     ctx.strokeStyle='#40515ebb';ctx.lineWidth=.43;
+     for(const r of rs){linePath(r.map(p=>[...p,zz(p)]),project);ctx.closePath();ctx.stroke();}
+     measureHits.push({type:'pop',r:rs,project,zz,label:'最小統計區 '+row[0],detail:(Number.isFinite(row[1])?row[1].toLocaleString('zh-TW')+' 人':'人口未公布')+(Number.isFinite(row[2])?' ・ '+Number(row[2].toFixed(1))+' 人／公頃':'')});
+    }
+   }
+  };
+  const drawTraffic=project=>{
+   if(!metrics?.showTraffic)return;
+   const rows=metrics.traffic?.vehicle?.sections??metrics.traffic?.sections??[];
+   for(const row of rows){
+    const s=window.KHAnalytics.styleTraffic(row);if(!s||!row.shape?.length)continue;
+    const col=s.color||s.stroke;if(!col)continue;
+    const pts=row.shape.map(([x,y])=>[x,y,h(x,y)+.38]);
+    linePath(pts,project);ctx.lineWidth=7;ctx.strokeStyle='#272732';ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+    linePath(pts,project);ctx.lineWidth=s.width||4;ctx.strokeStyle=col;if(s.missing)ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
+    measureHits.push({type:'line',coords:pts.map(p=>project(...p)),label:row.road+'｜'+row.segment,
+       detail:s.valueLabel||s.text||s.label||((Number.isFinite(s.value)?s.value.toLocaleString('zh-TW'):'無雙向合計')+' 輛次／小時')});
+   }
+  };
+  setMeasureTap=(x,y)=>{
+   const ringInside=(x,y,r)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){
+    const [a,b]=r[i],[c,d]=r[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)yes=!yes;
+   }return yes};
+   let found=false;
+   for(let i=measureHits.length-1;i>=0;i--){
+    const fig=measureHits[i];
+    if(fig.type==='line'){
+     for(let j=1;j<fig.coords.length;j++){
+      const [a,b]=fig.coords[j-1],[c,d]=fig.coords[j],dx=c-a,dy=d-b;
+      const t=Math.min(1,Math.max(0,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
+      if(Math.hypot(x-a-t*dx,y-b-t*dy)<=9){found=fig;break;}
+     }
+    }else{
+     const r=fig.r.map(q=>q.map(p=>fig.project(...p,fig.zz(p))));
+     if(ringInside(x,y,r[0])&&!r.slice(1).some(k=>ringInside(x,y,k)))found=fig;
+    }
+    if(found)break;
+   }
+   const p=document.getElementById('measure-tip');
+   if(p){
+    p.hidden=!found;
+    if(found){const text=document.createElement('strong'),sub=document.createElement('span');text.textContent=found.label;sub.textContent=found.detail;
+     p.replaceChildren(text,sub);p.style.setProperty('--point-x',Math.max(100,Math.min(innerWidth-100,x))+'px');p.style.setProperty('--point-y',Math.max(196,y)+'px');}
+   }
+   return !!found;
   };
   const drawParks=(key,project)=>{
    for(const rings of over[key]){
@@ -405,10 +473,11 @@ window.KHCanvas=async function(){
    ctx.setLineDash([]);
   }
   if(thematic.use&&!flags.terrain)drawUse(layerProj('terrain'));
+  if(!flags.terrain)drawPopulation(layerProj('terrain'));
   for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['sidewalk'],['median'],['marking'],['crosswalk'],['bridge'],['dagang'],['lamp'],['signal'],['rail'],['elevated'],['build'],['facility']].filter(d=>flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
    const project=layerProj(key);
    if(mode==='explode'&&key!=='terrain'&&sep>3)flip(project,frame,'rgba(49,65,75,.12)','#75808a',.7);
-   if(key==='terrain'){drawLand(project);if(thematic.use)drawUse(project);}
+   if(key==='terrain'){drawLand(project);if(thematic.use)drawUse(project);drawPopulation(project);}
    else if(key==='water')drawHydro(project);
    else if(key==='park'||key==='open'){drawParks(key,project);if(key==='open'&&size>.15)drawLandmarks(key,project);}
    else if(key==='road'||key==='bridge'||key==='path'){
@@ -421,10 +490,11 @@ window.KHCanvas=async function(){
    else if(window.KHSceneDetail.styles[key])drawStreet(key,project);
    else if(key==='rail')drawNetwork(key,project);
    else if(key==='elevated')drawTracks(project,mode!=='clean');
-   else {if(mode==='night'&&!nightDone)drawNight();drawBuildings(key,project,mode!=='clean'); if(key==='facility')drawLandmarks(key,project);}
+   else {if(mode==='night'&&!nightDone)drawNight();ctx.globalAlpha=metrics?.showPopulation ? .46 : 1;drawBuildings(key,project,mode!=='clean'); if(key==='facility')drawLandmarks(key,project);ctx.globalAlpha=1;}
   }
   if(thematic.plan)drawPlans(layerProj('plan'));
   if(mode==='night'&&!nightDone)drawNight();
+  drawTraffic(layerProj('measure'));
   const transit=window.KHTransit;
   seenTransit=[];
   if(transit&&sceneDetail?.transit){
@@ -464,9 +534,12 @@ window.KHCanvas=async function(){
  const hitTransit=(x,y)=>{
   const hit=seenTransit.map(v=>[Math.hypot(v[0]-x,v[1]-y),v]).filter(a=>a[0]<=17).sort((a,b)=>a[0]-b[0])[0];
   if(hit){const [u,v,k,name]=hit[1];getTransit()?.display(k,name,[u,v]);}
-  else getTransit()?.display('',null);
+  else {getTransit()?.display('',null);setMeasureTap(x,y);}
  };
  getTransit()?.hook(()=>nice());
+ const analysisPanel=document.getElementById('analysis-panel');if(analysisPanel&&window.KHAnalytics)analysisPanel.hidden=false;
+ analysisPanel?.addEventListener('toggle',()=>{if(analysisPanel.open)for(const id of ['transit-panel','layers-panel','exports-panel'])document.getElementById(id).open=false;});
+ window.KHAnalytics?.mount({onChange:()=>{const p=document.getElementById('measure-tip');if(p)p.hidden=true;nice();}});
  let tapped=null;
  canvas.addEventListener('pointerdown',e=>{tapped=[e.clientX,e.clientY,performance.now(),e.pointerId];},{passive:true});
  canvas.addEventListener('pointerup',e=>{if(tapped&&tapped[3]===e.pointerId&&Math.hypot(e.clientX-tapped[0],e.clientY-tapped[1])<7&&performance.now()-tapped[2]<450)hitTransit(e.clientX,e.clientY);tapped=null;},{passive:true});

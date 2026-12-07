@@ -2,7 +2,8 @@
 (()=>{
 const paths={
   cube:'<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/>',
-  moon:'<path d="M20.4 14.3A8.7 8.7 0 0 1 9.7 3.6 8.7 8.7 0 1 0 20.4 14.3Z"/><path d="M16 4h4m-2-2v4"/>',
+  chart:'<path d="M4 3v17h17M8 15v2m4-7v7m4-11v11m4-7v7"/>',
+ moon:'<path d="M20.4 14.3A8.7 8.7 0 0 1 9.7 3.6 8.7 8.7 0 1 0 20.4 14.3Z"/><path d="M16 4h4m-2-2v4"/>',
  transport:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 10h14M8 21l2-3m6 3-2-3M9 14h.1m5.9 0h.1"/>',
  palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z"/>',
   stack:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',

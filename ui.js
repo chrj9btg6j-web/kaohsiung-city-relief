@@ -13,6 +13,7 @@ function setHide(value){
  if(hidden){
   for(const e of main.querySelectorAll('details[open]'))e.open=false;
   document.getElementById('transit-tip').hidden=true;
+  const m=document.getElementById('measure-tip');if(m)m.hidden=true;
  }
 }
 function terrain(value,notify=true){

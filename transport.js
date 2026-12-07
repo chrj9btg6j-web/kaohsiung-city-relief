@@ -30,7 +30,7 @@ function hook(fn){
   }
   panel.addEventListener('toggle',()=>{
    if(!panel.open)return;
-   for(const id of ['exports-panel','layers-panel'])document.getElementById(id).open=false;
+   for(const id of ['exports-panel','layers-panel','analysis-panel'])document.getElementById(id).open=false;
    load().then(d=>{
     for(const [k,[ck,c]] of inputs){const n=d[k]?.length||0;c.textContent=String(n);ck.disabled=!n;}
    }).catch(console.error);

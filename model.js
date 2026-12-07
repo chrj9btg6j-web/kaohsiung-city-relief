@@ -94,7 +94,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  async function workbench(mode,panel,theme){
   if(launchingWorkbench)return;launchingWorkbench=true;
   window.KH_PENDING_MODE=mode;window.KH_OPEN_PANEL=panel;window.KH_PENDING_THEME=theme;
-  if(theme||mode==='night'){
+  if(theme||mode==='night'||panel==='analysis-panel'){
    const p=scene.canvas;
    const centerPoint=new C.Cartesian2(p.clientWidth/2,p.clientHeight/2);
    const hit=scene.globe.pick(camera.getPickRay(centerPoint),scene)||camera.pickEllipsoid(centerPoint);
@@ -117,7 +117,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   const btn=document.getElementById('theme-'+key);
   if(btn){btn.hidden=false;btn.onclick=()=>void workbench(paintMode,null,key);}
  }
- for (const id of ['layers-panel','exports-panel']){
+ for (const id of ['layers-panel','exports-panel','analysis-panel']){
   const panel=document.getElementById(id);panel.hidden=false;
   panel.querySelector('summary').onclick=e=>{e.preventDefault();void workbench(paintMode,id);};
  }
