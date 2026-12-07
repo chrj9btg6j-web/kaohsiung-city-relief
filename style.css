@@ -53,3 +53,6 @@ summary::-webkit-details-marker{display:none}
  .view [data-icon] svg{display:none}
  .layer-panel,.exports-panel{top:calc(64px + env(safe-area-inset-top));}
 }
+
+.layer-panel[open]{overscroll-behavior:contain}.export-content button:active,.view button:active,.modes button:active{transform:scale(.97)}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .15s ease,transform .1s ease}}

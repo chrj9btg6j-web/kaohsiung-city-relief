@@ -42,6 +42,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  document.getElementById('minus').onclick=()=>{camera.zoomOut(Math.max(45,camera.positionCartographic.height*.25));scene.requestRender()};
  frame(false);
  window.KH_VIEW={viewer,phase:'terrain',rail:meta.rail.length};
+ let supplement=null;const detailMeshes=[];
  let paintMode=window.KH_PENDING_MODE==='color'?'color':'clean', currentImage=null, paintToken=0;const images=new Map();
  const paintStyle={
    clean:new C.Cesium3DTileStyle({color:"color('#f2ede3')"}),
@@ -52,6 +53,10 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   paintMode=mode;const my=++paintToken;
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   const t=window.KH_VIEW.tileset;if(t)t.style=paintStyle[mode];
+  for(const [mesh,id,tint] of detailMeshes)if(mesh?.ready){
+   const entry=mesh.getGeometryInstanceAttributes(id);if(entry)C.ColorGeometryInstanceAttribute.toValue(color(mode==='color'?tint:'#eee9dc'),entry.color);
+  }
+  if(supplement?.ready){const entry=supplement.getGeometryInstanceAttributes('district-new');if(entry)C.ColorGeometryInstanceAttribute.toValue(color(mode==='color'?'#daa57c':'#eee9da'),entry.color);}
   const image=await imageryFor(mode);if(viewer.isDestroyed()||my!==paintToken)return;
   if(currentImage)viewer.imageryLayers.remove(currentImage,false);
   currentImage=viewer.imageryLayers.addImageryProvider(image);scene.requestRender();
@@ -75,14 +80,52 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  });
  await applyPaint(paintMode);
  const midX=(w+e)/2,midY=(s+n)/2,lonM=111320*Math.cos(C.Math.toRadians(midY)),latM=110727;
+ const details=await window.KHSceneDetail.layers();
+ if(viewer.isDestroyed())return;
+ function geoPoint(x,y,z){return C.Cartesian3.fromDegrees(midX+x/lonM,midY+y/latM,z)}
+ function xyz(x,y){return [midX+x/lonM,midY+y/latM]}
+ const isGround=(x,y)=>height(...xyz(x,y));
+ function addVertices(positions,tri,css,id){
+  if(!tri.length||viewer.isDestroyed())return null;
+  const vtx=new Float64Array(positions.length*3);
+  for(let i=0;i<positions.length;i++){const p=geoPoint(...positions[i]);vtx[i*3]=p.x;vtx[i*3+1]=p.y;vtx[i*3+2]=p.z;}
+  const g=new C.Geometry({attributes:{position:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.DOUBLE,componentsPerAttribute:3,values:vtx})},indices:positions.length>65535?new Uint32Array(tri):new Uint16Array(tri),primitiveType:C.PrimitiveType.TRIANGLES,boundingSphere:C.BoundingSphere.fromVertices(vtx)});
+  return scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({id,geometry:g,attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(color(css))}}),appearance:new C.PerInstanceColorAppearance({flat:true,faceForward:true,translucent:false,closed:false}),asynchronous:false}));
+ }
+ function roadBatch(rows,zfn,mat,id){
+  const v=[],t=[];
+  for(const r of rows){
+   for(const poly of r.polys){
+    const xy=[],holes=[];for(let ri=0;ri<poly.length;ri++){
+     const ring=poly[ri];if(ring.length<3)continue;
+     if(ri)holes.push(xy.length/2);
+     const j=ring.length-1,nt=(ring[0][0]===ring[j][0]&&ring[0][1]===ring[j][1])?j:j+1;
+     for(let k=0;k<nt;k++)xy.push(...ring[k]);
+    }
+    if(xy.length<6)continue;
+    const ids=window.earcut(xy,holes,2),off=v.length;
+    for(let k=0;k<xy.length;k+=2)v.push([xy[k],xy[k+1],zfn(xy[k],xy[k+1],r)]);
+    for(const i of ids)t.push(i+off);
+   }
+  }
+  return addVertices(v,t,mat,id);
+ }
+ for(const [c,name] of [['white','#fbf8ee'],['yellow','#e7ba5d']]){
+  roadBatch(details.markings.filter(row=>row[0]===c).map(row=>({polys:[[row[2]]]})),(x,y)=>isGround(x,y)+.36,name,'marking-'+c);
+ }
+ for(const g of details.landmarks){
+  const tint=g.color||'#f9f5e9';
+  detailMeshes.push([addVertices(g.positions,g.triangles.flat(),paintMode==='color'?tint:'#eee9dc',g.name),g.name,tint]);
+ }
+ if(details.enabled)roadBatch(details.bridges,(x,y,r)=>Number.isFinite(r.z)?Math.max(isGround(x,y)+2,r.z):isGround(x,y)+4,'#b4ac9e','bridge-actual');
  const roadInstances=[];
- for(const [cl,line] of overlay.bridge){
+ for(const [cl,line] of details.enabled?[]:overlay.bridge){
   if(cl<2||line.length<2)continue;
   const positions=line.map(([x,y])=>{const X=midX+x/lonM,Y=midY+y/latM;return C.Cartesian3.fromDegrees(X,Y,height(X,Y)+5)});
   roadInstances.push(new C.GeometryInstance({geometry:new C.PolylineGeometry({positions,width:Math.max(2,cl),vertexFormat:C.PolylineColorAppearance.VERTEX_FORMAT}),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(color('#9b9282'))}}));
  }
  if(roadInstances.length)scene.primitives.add(new C.Primitive({geometryInstances:roadInstances,appearance:new C.PolylineColorAppearance(),asynchronous:true}));
- if(meta.dagang){
+ if(meta.dagang&&!details.landmarks.some(g=>(g.layer||'bridge')==='bridge')){
   const pair=meta.dagang.ends.map(([x,y])=>[(x-midX)*lonM,(y-midY)*latM]);
   const [A,B]=pair,dx=B[0]-A[0],dy=B[1]-A[1],len=Math.hypot(dx,dy), z=meta.dagang.deck_m;
   const x=(A[0]+B[0])/2,y=(A[1]+B[1])/2;
@@ -107,6 +150,27 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
     viewer.entities.add({position:C.Cartesian3.fromDegrees(x,y,ground+h/2),cylinder:{length:h,topRadius:.75,bottomRadius:.85,material:pier}});
    });
  }
+ function addNewBuildings(){
+  window.KHDistrict.load().then(rows=>{
+   if(viewer.isDestroyed())return;
+   const polys=rows.filter(r=>r.source===1||r.source===2);
+   const v=[],t=[];
+   for(const b of polys){
+    const z=isGround(b.x,b.y),alt=z+b.relTop,base=z+b.relBase;
+    const xy=[],holes=[];
+    for(let j=0;j<b.rings.length;j++){if(j)holes.push(xy.length/2);for(const p of b.rings[j])xy.push(...p);}
+    if(xy.length<6)continue;
+    const ids=window.earcut(xy,holes,2),off=v.length,n=xy.length/2;
+    for(let i=0;i<xy.length;i+=2)v.push([xy[i],xy[i+1],alt],[xy[i],xy[i+1],base]);
+    for(const i of ids)t.push(off+i*2);
+    const starts=[0,...holes,n];
+    for(let j=0;j<starts.length-1;j++)for(let i=starts[j];i<starts[j+1];i++){const k=i+1===starts[j+1]?starts[j]:i+1,a=off+2*i,c=off+2*k;t.push(a,c,a+1,c,c+1,a+1);}
+   }
+   supplement=addVertices(v,t,paintMode==='color'?'#daa57c':'#eee9da','district-new');
+   window.KH_VIEW.supplement=polys.length;
+   scene.requestRender();
+  }).catch(console.warn);
+ }
  status('載入建物');
  let msgDelay; const fallback=()=>{clearTimeout(msgDelay); if(viewer&&!viewer.isDestroyed())viewer.destroy();return window.KHCanvas()}; msgDelay=setTimeout(()=>{if(window.KH_VIEW.phase!=='ready'&&!viewer.isDestroyed())fallback().catch(console.error)},18000);
  try{
@@ -116,7 +180,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
    ts.style=paintStyle[paintMode];
    scene.primitives.add(ts);window.KH_VIEW.tileset=ts;
    let loaded=0,fail=0;
-   ts.tileLoad.addEventListener(()=>{loaded++;window.KH_VIEW.loaded=loaded;window.KH_VIEW.phase='ready';status('');clearTimeout(msgDelay)});
+   ts.tileLoad.addEventListener(()=>{loaded++;if(loaded===1)addNewBuildings();window.KH_VIEW.loaded=loaded;window.KH_VIEW.phase='ready';status('');clearTimeout(msgDelay)});
    ts.tileFailed.addEventListener(()=>{window.KH_VIEW.failures=++fail;if(fail>=4&&!loaded)status('載入建物模型')});
    scene.requestRender();
  }catch(err){if(window.KH_VIEW.phase!=='ready-canvas')await fallback()}

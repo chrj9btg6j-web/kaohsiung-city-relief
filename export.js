@@ -15,12 +15,12 @@ for(const node of document.querySelectorAll('[data-icon]')){
  const k=node.dataset.icon;if(paths[k])node.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24">'+paths[k]+'</svg>');
 }
 function file(blob,name){const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)}
-const palette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.32,.45,.53],bridge:[.55,.49,.43],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
-const label={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁與大港橋',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
+const palette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.32,.45,.53],bridge:[.55,.49,.43],marking:[.93,.89,.75],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
+const label={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁與大港橋',marking:'路口標線',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
 const xml=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
 function createDae(o){
  if(typeof window.earcut!=='function')throw Error('缺少多邊形匯出元件');
- const meshes={}, {flags,over,buildings,h,X,Y,arches,flat}=o;
+ const meshes={}, {flags,over,buildings,details,h,X,Y,arches,flat}=o;
  const hh=(!flags.terrain||flat)?()=>0:h;
  for(const k of Object.keys(label))if(flags[k])meshes[k]={p:[],t:[]};
  const push=(target,vertices,ids)=>{
@@ -69,6 +69,14 @@ function createDae(o){
  }
  for(const k of ['water','park','open'])if(meshes[k])for(const rings of over[k]||[])polygon(k,rings,()=>0,q=>k==='water'?.08:hh(q[0],q[1])+.25);
  for(const k of ['road','bridge','rail'])if(meshes[k]){
+  if(details?.enabled&&(k==='road'||k==='bridge')){
+   for(const row of k==='road'?details.ground:details.bridges)for(const rings of row.polys){
+    let zh=q=>hh(q[0],q[1])+.23;
+    if(k==='bridge')zh=q=>(Number.isFinite(row.z)&&!flat)?Math.max(hh(q[0],q[1])+2,row.z):hh(q[0],q[1])+4;
+    polygon(k,rings,()=>0,zh);
+   }
+   continue;
+  }
   for(const [c,ln] of over[k]||[]){
    if(k==='rail'&&c===2)continue;
    ribbon(k,ln.map(([x,y])=>[x,y,hh(x,y)+(k==='bridge'?5:.2)]),k==='rail'?1.6:([1,2,4,6,8][c]||2));
@@ -77,14 +85,17 @@ function createDae(o){
  }
  if(meshes.road)for(const row of over.path||[])ribbon('road',row[1].map(([x,y])=>[x,y,hh(x,y)+.22]),.65);
  if(meshes.elevated)for(const l of arches.rail)ribbon('elevated',l,2.9);
- if(meshes.bridge&&arches.dagang){
+ if(meshes.marking)for(const [ink,kind,ring] of details?.markings||[])polygon('marking',[ring],()=>0,q=>hh(q[0],q[1])+.38);
+ const explicitBridge=(details?.landmarks||[]).some(m=>(m.layer||'bridge')==='bridge');
+ for(const g of details?.landmarks||[]) if(meshes[g.layer||'bridge'])push(meshes[g.layer||'bridge'],g.positions,g.triangles.flat());
+ if(meshes.bridge&&arches.dagang&&!explicitBridge){
    polygon('bridge',[arches.dagang.ring],()=>arches.dagang.z-.65,()=>arches.dagang.z,true);
    const r=arches.dagang.ribs;for(const line of r)ribbon('bridge',line,.25);
  }
  for(const b of buildings){
   const group=b.fid===undefined?'build':'facility';
   const z=hh(b.x,b.y);
-  polygon(group,[b.pts],()=>z+b.relBase,()=>z+b.relTop,true);
+  polygon(group,b.rings||[b.pts],()=>z+b.relBase,()=>z+b.relTop,true);
  }
  const chunks=[], names=Object.keys(meshes).filter(k=>meshes[k].t.length);
  if(!names.length)throw Error('至少選一個含有資料的圖層');
