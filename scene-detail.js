@@ -5,8 +5,8 @@ const pull=async name=>{const r=await fetch(name);if(!r.ok)throw Error(name+': '
 function layers(){
  if(loads.layers)return loads.layers;
  loads.layers=Promise.all([
-   pull('road-surfaces.json'),pull('road-markings.json'),pull('landmark-detail.json'),pull('street-detail.json').catch(e=>{console.warn(e);return {}})
- ]).then(([roads,markings,landmarks,streets])=>{
+   pull('road-surfaces.json'),pull('road-markings.json'),pull('landmark-detail.json'),pull('street-detail.json').catch(e=>{console.warn(e);return {}}),pull('hydro-detail.json').catch(e=>{console.warn(e);return null}),pull('bridge-decks.json').catch(()=>[]),pull('transit.json').catch(()=>({})),pull('mapped-crosswalks.json').catch(()=>[])
+ ]).then(([roads,markings,landmarks,streets,hydro,bridgeDecks,transit,packedCrossings])=>{
   const ground=[],bridges=[];
   for(const [category,structure,z,polys] of roads){
    const structureSet=[...new Set(String(structure??'').split(';').filter(Boolean))];
@@ -21,14 +21,31 @@ function layers(){
    if(!chunks[k].has(key))chunks[k].set(key,{key,x:i*cell+cell/2,y:j*cell+cell/2,rows:[]});
    chunks[k].get(key).rows.push(row);
   }
-  return {enabled:ground.length>0,ground,bridges,markings:[...markings,...(streets.marking||[])],landmarks,streets,chunks};
+  const crossings=packedCrossings.map(([k,...coords])=>{
+   const ring=[];for(let i=0;i<coords.length;i+=2)ring.push([coords[i]/100,coords[i+1]/100]);
+   return ['white',k?'mapped_parallel':'mapped_zebra',ring];
+  });
+  const crossingGrid=new Map();
+  for(const item of crossings){
+   const [x,y]=item[2][0],cell=400,i=Math.floor(x/cell),j=Math.floor(y/cell),key=i+':'+j;
+   if(!crossingGrid.has(key))crossingGrid.set(key,{key,x:i*cell+200,y:j*cell+200,rows:[]});
+   crossingGrid.get(key).rows.push(item);
+  }
+  return {enabled:ground.length>0,ground,bridges,markings:[...markings,...(streets.marking||[])],landmarks,streets,chunks,hydro,bridgeDecks,transit,crossings,crossingGrid};
  }).catch(e=>{console.warn(e);return {enabled:false,ground:[],bridges:[],markings:[],landmarks:[]}});
  return loads.layers;
 }
-const surfaceTone=(category,colored)=>colored?(/HW|HU|1W|1U|RE/.test(category)?'#87949a':'#a0aaa9'):(/HW|HU|1W|1U|RE/.test(category)?'#bbb3a5':'#c9c3b6');
+const heights={road:.045,sidewalk:.20,median:.29,marking:.057};
+const surfaceTone=(category)=>/HW|HU|1W|1U|RE/.test(category)?'#51575a':'#606568';
+const densify=(ring,max=12)=>{
+ const out=[];for(let i=0;i<ring.length;i++){
+  const [x,y]=ring[i],[u,v]=ring[(i+1)%ring.length],j=Math.ceil(Math.hypot(u-x,v-y)/max);
+  for(let k=0;k<Math.max(1,j);k++)out.push([x+(u-x)*k/Math.max(1,j),y+(v-y)*k/Math.max(1,j)]);
+ }return out;
+};
 const styles={
- sidewalk:['人行道','#e9d5b4','#e5ded0',.38],
- median:['分隔島','#8fa483','#aeb19b',.49],
+ sidewalk:['人行道','#d9c4a1','#d9cfc0',heights.sidewalk],
+ median:['分隔島','#8fa483','#aeb19b',heights.median],
  lamp:['路燈','#687481','#6f675c',0],
  signal:['交通號誌','#383d42','#4b4740',0]
 };
@@ -46,5 +63,5 @@ function cubes(x,y,b,head,kind){
 }
 const faces=[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]];
 const triangles=faces.flatMap(([a,b,c,d])=>[a,b,c,a,c,d]);
-window.KHSceneDetail={layers,surfaceTone,styles,cubes,faces,triangles};
+window.KHSceneDetail={layers,surfaceTone,styles,cubes,faces,triangles,heights,densify};
 })();

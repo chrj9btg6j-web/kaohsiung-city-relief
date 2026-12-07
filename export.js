@@ -2,7 +2,9 @@
 (()=>{
 const paths={
   cube:'<path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/>',
-  palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z"/>',
+  moon:'<path d="M20.4 14.3A8.7 8.7 0 0 1 9.7 3.6 8.7 8.7 0 1 0 20.4 14.3Z"/><path d="M16 4h4m-2-2v4"/>',
+ transport:'<rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 10h14M8 21l2-3m6 3-2-3M9 14h.1m5.9 0h.1"/>',
+ palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z"/>',
   stack:'<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
   layers:'<path d="M3 5h18M3 12h18M3 19h18"/><circle cx="7" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/>',
   focus:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="2"/>',
@@ -15,8 +17,8 @@ for(const node of document.querySelectorAll('[data-icon]')){
  const k=node.dataset.icon;if(paths[k])node.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24">'+paths[k]+'</svg>');
 }
 function file(blob,name){const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)}
-const basePalette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.32,.45,.53],bridge:[.55,.49,.43],dagang:[.91,.86,.74],sidewalk:[.88,.80,.67],median:[.54,.63,.48],lamp:[.42,.46,.50],signal:[.22,.24,.25],marking:[.93,.89,.75],markingYellow:[.89,.68,.24],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
-const baseLabel={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁',dagang:'大港橋',sidewalk:'人行道',median:'分隔島',lamp:'路燈',signal:'交通號誌',marking:'白色標線',markingYellow:'黃色標線',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
+const basePalette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.37,.40,.41],bridge:[.33,.36,.38],crosswalk:[.98,.98,.95],dagang:[.91,.86,.74],sidewalk:[.88,.80,.67],median:[.54,.63,.48],lamp:[.42,.46,.50],signal:[.22,.24,.25],marking:[.93,.89,.75],markingYellow:[.89,.68,.24],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
+const baseLabel={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁',crosswalk:'斑馬線（依圖資）',dagang:'大港橋',sidewalk:'人行道',median:'分隔島',lamp:'路燈',signal:'交通號誌',marking:'白色標線',markingYellow:'黃色標線',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
 const xml=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
 function createDae(o){
  if(typeof window.earcut!=='function')throw Error('缺少多邊形匯出元件');
@@ -24,6 +26,7 @@ function createDae(o){
  const label={...baseLabel},palette={...basePalette}, alpha={},currentTint=new Map();
  const group=(k,title,tint,opacity)=>{palette[k]=tint.slice(1).match(/../g).map(c=>parseInt(c,16)/255);label[k]=title;alpha[k]=opacity;meshes[k]={p:[],t:[]};};
  const hh=(!flags.terrain||flat)?()=>0:h;
+ const {heights:zStyle,densify}=window.KHSceneDetail;
  for(const k of Object.keys(label))if(flags[k]||(k==='markingYellow'&&flags.marking))meshes[k]={p:[],t:[]};
  const push=(target,vertices,ids)=>{
    if(!target||!ids.length)return;
@@ -69,13 +72,24 @@ function createDae(o){
   }
   push(meshes.terrain,vx,idx);
  }
- for(const k of ['water','park','open'])if(meshes[k])for(const rings of over[k]||[])polygon(k,rings,()=>0,q=>k==='water'?.08:hh(q[0],q[1])+.25);
+ for(const k of ['park','open'])if(meshes[k])for(const rings of over[k]||[])polygon(k,rings,()=>0,q=>hh(q[0],q[1])+.25);
+ if(meshes.water){
+  const water=details?.hydro?.waters||(over.water||[]).map(p=>[.265,p]);
+  for(const [z,r] of water)polygon('water',r,()=>0,()=>flat?0:z);
+ }
+ if(meshes.terrain&&!flat&&details?.hydro){
+  for(const family of [details.hydro.walls,details.hydro.caps])for(const q of family)push(meshes.terrain,q,[0,1,2,0,2,3]);
+ }
  for(const k of ['road','bridge','rail'])if(meshes[k]){
+  if(k==='bridge'&&details?.bridgeDecks?.length&&!flat){
+   for(const [_,pts,f] of details.bridgeDecks)push(meshes[k],pts,f.flat());
+   continue;
+  }
   if(details?.enabled&&(k==='road'||k==='bridge')){
    for(const row of k==='road'?details.ground:details.bridges)for(const rings of row.polys){
-    let zh=q=>hh(q[0],q[1])+.23;
-    if(k==='bridge')zh=q=>(Number.isFinite(row.z)&&!flat)?Math.max(hh(q[0],q[1])+2,row.z):hh(q[0],q[1])+4;
-    polygon(k,rings,()=>0,zh);
+    let zh=q=>hh(q[0],q[1])+zStyle.road;
+    if(k==='bridge')zh=q=>(Number.isFinite(row.z)&&!flat)?row.z:hh(q[0],q[1])+4;
+    polygon(k,rings.map(r=>densify(r)),()=>0,zh);
    }
    continue;
   }
@@ -87,10 +101,11 @@ function createDae(o){
  }
  if(meshes.road)for(const row of over.path||[])ribbon('road',row[1].map(([x,y])=>[x,y,hh(x,y)+.22]),.65);
  if(meshes.elevated)for(const l of arches.rail)ribbon('elevated',l,2.9);
- if(meshes.marking)for(const [ink,kind,ring] of details?.markings||[])polygon(ink==='yellow'?'markingYellow':'marking',[ring],()=>0,q=>hh(q[0],q[1])+.41);
+ if(meshes.marking)for(const [ink,kind,ring] of details?.markings||[])polygon(ink==='yellow'?'markingYellow':'marking',[ring],()=>0,q=>hh(q[0],q[1])+zStyle.marking);
+ if(meshes.crosswalk)for(const [ink,kind,ring] of details?.crossings||[])polygon('crosswalk',[ring],()=>0,q=>hh(q[0],q[1])+zStyle.marking);
  for(const k of ['sidewalk','median'])if(meshes[k])for(const rings of details?.streets?.[k]||[]){
   const z=window.KHSceneDetail.styles[k][3];
-  polygon(k,rings,p=>hh(p[0],p[1])+.23,p=>hh(p[0],p[1])+z,true);
+  polygon(k,rings.map(r=>densify(r)),p=>hh(p[0],p[1])+zStyle.road,p=>hh(p[0],p[1])+z,true);
  }
  for(const k of ['lamp','signal'])if(meshes[k])for(const [x,y,ht] of details?.streets?.[k]||[]){
   const b=hh(x,y)+.3,end=b+(ht>0?ht:k==='lamp'?7:4.4);
