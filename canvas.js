@@ -2,7 +2,7 @@
 window.KHCanvas=async function(){
  const load=async(s,kind)=>{const r=await fetch(s);if(!r.ok)throw Error(s);return kind==='bin'?r.arrayBuffer():r.json()};
  const raster=new Image(); raster.src='land-water.png';
- const [m,raw,model,over]=await Promise.all([load('scene.json'),load('elevation.bin','bin'),load('massing.json'),load('layers.json'),raster.decode()]);
+ const [m,raw,model,over,heights]=await Promise.all([load('scene.json'),load('elevation.bin','bin'),load('massing.json'),load('layers.json'),load('height-overlay.json'),raster.decode()]);
  const a=new Int16Array(raw),[w,s,e,n]=m.bbox,cx=(w+e)/2,cy=(n+s)/2,sx=111320*Math.cos(cy*Math.PI/180),sy=110727,X=(e-w)*sx/2,Y=(n-s)*sy/2;
  const host=document.getElementById('map'),canvas=document.createElement('canvas');host.replaceChildren(canvas);
  canvas.style.cssText='width:100%;height:100%;display:block;touch-action:none;cursor:grab';canvas.tabIndex=0;
@@ -12,10 +12,10 @@ window.KHCanvas=async function(){
  function h(x,y){const col=Math.max(0,Math.min(hc-1,Math.round((x+X)/(2*X)*(hc-1)))),row=Math.max(0,Math.min(hr-1,Math.round((Y-y)/(2*Y)*(hr-1))));return a[row*hc+col]/10}
  const refs=new Map(over.facilities.map((f,i)=>[`${f.row}:${f.ring}`,i]));
  const buildings=model.flatMap(([ht,base,...rings],row)=>rings.map((pts,ring)=>{if(pts.length<3)return null;
-   const x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length,z=h(x,y);return{pts,x,y,z:z+base,top:z+Math.max(base+2,ht),fid:refs.get(`${row}:${ring}`)}
+   const x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length,z=h(x,y);const relTop=Math.max(base+.4,heights[`${row}:${ring}`]??ht);return{pts,x,y,z:z+base,top:z+relTop,relBase:base,relTop,fid:refs.get(`${row}:${ring}`)}
  }).filter(Boolean));
  let angle=.30,pitch=.83,zoom=1,ox=0,oy=0,queued=false,mode='clean',gap=64,pick=-1,focusX=0,focusY=0;
- const defs=[['terrain','地形／水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['bridge','道路橋梁','#859eb7'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
+ const defs=[['terrain','地形','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['bridge','道路橋梁','#859eb7'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
  const flags=Object.fromEntries(defs.map(d=>[d[0],true])), paint={park:'#70a080',open:'#b1ba85',road:'#5f7989',bridge:'#7697b0',rail:'#976d8c'};
  const topo=document.createElement('canvas');topo.width=raster.width;topo.height=raster.height;
  const tc=topo.getContext('2d',{willReadFrequently:true});tc.drawImage(raster,0,0);
@@ -24,6 +24,13 @@ window.KHCanvas=async function(){
    const i=(Math.max(0,Math.min(raster.height-1,Math.round((Y-y)/(2*Y)*raster.height)))*raster.width+Math.max(0,Math.min(raster.width-1,Math.round((x+X)/(2*X)*raster.width))))*4;
    return 'rgb('+[land[i],land[i+1],land[i+2]].map(c=>Math.min(255,Math.round(c*l))).join(',')+')';
  };
+ const flatWaterMask=new Path2D();
+ for(const rr of over.water||[])for(const r of rr){
+   if(!r.length)continue; const pixel=([x,y])=>[(x+X)/(2*X)*raster.width,(Y-y)/(2*Y)*raster.height];
+   flatWaterMask.moveTo(...pixel(r[0]));for(const q of r.slice(1))flatWaterMask.lineTo(...pixel(q));flatWaterMask.closePath();
+ }
+ const bufferLand=document.createElement('canvas');bufferLand.width=raster.width;bufferLand.height=raster.height;
+ const ld=bufferLand.getContext('2d');ld.drawImage(raster,0,0);ld.fillStyle='#d4d1c4';ld.fill(flatWaterMask,'nonzero');
  const hills=[];
  for(let j=0;j<103;j++)for(let i=0;i<75;i++){
     const x=-X+i*2*X/75,x1=x+2*X/75,y=-Y+j*2*Y/103,y1=y+2*Y/103;
@@ -39,9 +46,9 @@ window.KHCanvas=async function(){
   for(let i=1;i<pts.length;i++){q=project(...pts[i]);ctx.lineTo(q[0],q[1])}
   ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(edge){ctx.strokeStyle=edge;ctx.lineWidth=width;ctx.stroke()}
  }
- function draw(){
+ function draw(multiplier=0,forcedPlan=false){
   queued=false;const wid=host.clientWidth,hei=host.clientHeight;if(!wid||!hei)return;
-  const dpr=Math.min(1.6,devicePixelRatio||1);if(canvas.width!==Math.round(wid*dpr)||canvas.height!==Math.round(hei*dpr)){canvas.width=Math.round(wid*dpr);canvas.height=Math.round(hei*dpr)}
+  const dpr=multiplier||Math.min(1.6,devicePixelRatio||1);if(canvas.width!==Math.round(wid*dpr)||canvas.height!==Math.round(hei*dpr)){canvas.width=Math.round(wid*dpr);canvas.height=Math.round(hei*dpr)}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#171e24';ctx.fillRect(0,0,wid,hei);
   const A=Math.cos(angle),B=Math.sin(angle),Q=Math.sin(pitch),T=Math.cos(pitch);
   const sc=zoom*.84*Math.min(wid/(2*X*Math.abs(A)+2*Y*Math.abs(B)),hei/(Q*(2*Y*Math.abs(A)+2*X*Math.abs(B))));
@@ -57,7 +64,7 @@ window.KHCanvas=async function(){
   const drawLand=project=>{
    ctx.save();const p=project(-X,Y),r=project(X,Y),b=project(-X,-Y);
    ctx.transform((r[0]-p[0])/raster.width,(r[1]-p[1])/raster.width,(b[0]-p[0])/raster.height,(b[1]-p[1])/raster.height,p[0],p[1]);
-   ctx.drawImage(raster,0,0);ctx.restore();
+   ctx.drawImage(bufferLand,0,0);ctx.restore();
    hills.sort((a,b)=>depth(b)-depth(a));
    for(const {p,c} of hills)flip(project,p,c,c,.55);
   };
@@ -74,16 +81,17 @@ window.KHCanvas=async function(){
      for(const [x,y] of ring.slice(1))ctx.lineTo(...project(x,y,.4));
      ctx.closePath();
     }
-    ctx.fillStyle=paint[key];ctx.fill('evenodd');
+    ctx.fillStyle=key==='water'?'#6994a8':mode==='clean'?(key==='park'?'rgba(137,146,130,.70)':'rgba(160,164,149,.49)'):paint[key];ctx.fill('evenodd');
    }
   };
   const drawNetwork=(key,project)=>{
    for(const [cls,ls] of over[key]){
     if(ls.length<2||(key==='rail'&&cls===2))continue;
-    const thick=key==='rail'?(cls===3?4:5):[2,4,7,11,17][cls];
-    const z=key==='bridge'?5:(key==='rail'?1.5:0.8);
+    if(key==='path'&&zoom<1.8)continue; const thick=key==='rail'?(cls===3?4:5):[1.2,3,6,10,15][cls];
+    const z=key==='bridge'?(cls>=2?5:2.4):(key==='rail'?1.5:0.8);
     linePath(ls.map(([x,y])=>[x,y,h(x,y)+z]),project);
-    ctx.strokeStyle=paint[key];ctx.lineWidth=Math.max(key==='road'?.30:.70,size*thick);ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+    ctx.strokeStyle=mode==='clean'?(key==='path'?'rgba(240,237,224,.85)':key==='bridge'?'#a8a699':key==='rail'?'#938874':'rgba(92,90,83,.47)'):(paint[key]||'#ece7d5');ctx.lineWidth=Math.max(key==='road'||key==='path'?.24:.70,size*thick);ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();
+    if(key==='road'&&cls>=3&&size>.22){ctx.strokeStyle=mode==='clean'?'rgba(222,215,201,.77)':'#a9afa8';ctx.lineWidth=Math.max(.35,size*(thick-3));ctx.stroke();}
    }
   };
   const drawTracks=(project,cl)=>{
@@ -97,12 +105,32 @@ window.KHCanvas=async function(){
     }
    }
   };
+  const dagangGeometry=()=>{
+    if(!m.dagang)return null;
+    const z=m.dagang.deck_m; const pts=m.dagang.ends.map(([x,y])=>[(x-cx)*sx,(y-cy)*sy]);
+    const dx=pts[1][0]-pts[0][0],dy=pts[1][1]-pts[0][1],L=Math.hypot(dx,dy);
+    const mx=(pts[0][0]+pts[1][0])/2,my=(pts[0][1]+pts[1][1])/2;
+    const D=m.dagang.span_m;
+    const bp=(u,v,h)=>[mx+(dx*u-dy*v)/L,my+(dy*u+dx*v)/L,h];
+    const edge=[];
+    for(let u=-55;u<=55;u+=2.5){let b=2.5+3*Math.pow(Math.cos(u*Math.PI/D),2);edge.push(bp(u,b,z))}
+    for(let u=55;u>=-55;u-=2.5){let b=2.5+3*Math.pow(Math.cos(u*Math.PI/D),2);edge.push(bp(u,-b,z))}
+    let top=bp(0,2.9,z+m.dagang.tower_m),base=bp(0,0,0);
+    const ribs=[[base,top],...[-45,-34,-23,-12,12,23,34,45].map(k=>[top,bp(k,k<0?-2.5:2.5,z+1)])];
+    return {ring:edge,z,ribs};
+  };
+  window.khDagangGeom=dagangGeometry;
+  const drawDagang=(project)=>{
+    const row=dagangGeometry();if(!row)return;
+    flip(project,row.ring,'#f9f6eb','#a8a394',.55);
+    row.ribs.forEach((line,i)=>{linePath(line,project);ctx.lineWidth=i?Math.max(.32,size*.25):Math.max(.58,size*1.8);ctx.strokeStyle='#f9f6eb';ctx.stroke()});
+  };
   const drawBuildings=(key,project,colored)=>{
    buildings.sort((a,b)=>depth(b)-depth(a));
    for(const u of buildings){
     const landmark=u.fid!==undefined;
     if(key==='facility'&&(!landmark||(pick!==-1&&u.fid!==pick)))continue;
-    if(key==='build'&&landmark&&colored)continue;
+    if(key==='build'&&landmark)continue;
     const [px,py]=project(u.x,u.y,u.top);
     if(px<-100||px>wid+100||py<-120||py>hei+100)continue;
     if(size*.8<.12 && u.top-u.z<7 && u.pts.length<5 && !landmark)continue;
@@ -122,19 +150,19 @@ window.KHCanvas=async function(){
    for(const corner of frame){const a=layerProj(activeLayers[0][0])(...corner), b=layerProj(activeLayers[activeLayers.length-1][0])(...corner);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
    ctx.setLineDash([]);
   }
-  for(const [key] of (mode==='clean'?[defs[0],defs.find(d=>d[0]==='build'),defs.find(d=>d[0]==='elevated')]:activeLayers)){
+  for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['bridge'],['rail'],['elevated'],['build'],['facility']].filter(d=>flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
    const project=layerProj(key);
    if(mode==='explode'&&key!=='terrain'&&sep>3)flip(project,frame,'rgba(49,65,75,.12)','#75808a',.7);
    if(key==='terrain')drawLand(project);
-   else if(key==='park'||key==='open')drawParks(key,project);
-   else if(key==='road'||key==='bridge')drawNetwork(key,project);
+   else if(key==='park'||key==='open'||key==='water')drawParks(key,project);
+   else if(key==='road'||key==='bridge'||key==='path'){drawNetwork(key,project);if(key==='road'&&mode!=='clean')drawNetwork('path',project);if(key==='bridge')drawDagang(project);}
    else if(key==='rail')drawNetwork(key,project);
    else if(key==='elevated')drawTracks(project,mode!=='clean');
    else drawBuildings(key,project,mode!=='clean');
   }
 
  }
- const nice=()=>{if(!queued){queued=true;requestAnimationFrame(draw)}};
+ const nice=()=>{if(!queued){queued=true;requestAnimationFrame(()=>draw())}};
  const bound=(v,a,b)=>Math.min(b,Math.max(a,v));
  const reset=(plan=false)=>{angle=plan?0:.30;pitch=plan?Math.PI/2:.83;zoom=1;ox=oy=focusX=focusY=0;top.setAttribute('aria-pressed',String(plan));nice()};
  document.getElementById('home').onclick=()=>reset();top.onclick=()=>reset(true);
@@ -171,12 +199,44 @@ window.KHCanvas=async function(){
  const setMode=value=>{
   const prev=mode;mode=value;
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
-  panel.hidden=mode==='clean';gapui.hidden=mode!=='explode';
+  panel.hidden=false;gapui.hidden=mode!=='explode';
   if(prev!==value){reset();pick=-1;choose.value='';}
   if(mode==='explode')panel.open=false;
   nice();
  };
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+ const ep=document.getElementById('exports-panel'),estat=document.getElementById('export-status');
+ panel.querySelector('summary').onclick=()=>{if(!panel.open)ep.open=false;};
+ ep.querySelector('summary').onclick=()=>{if(!ep.open)panel.open=false;};
+ const high=document.getElementById('restore-native');
+ if(window.KH_FROM_NATIVE){high.hidden=false;high.onclick=()=>location.reload();}
+ ep.hidden=false;let exporting=false;
+ const showStatus=s=>{estat.hidden=!s;estat.textContent=s||'';};
+ async function exportImage(plan){
+   if(exporting)return;if(!Object.values(flags).some(Boolean)){showStatus('請至少保留一個圖層');return;}exporting=true;showStatus('產生圖面…');
+   const old=[mode,angle,pitch,zoom,ox,oy,focusX,focusY];
+   try{
+    if(plan){if(mode==='explode')mode='color';angle=0;pitch=Math.PI/2;zoom=1;ox=oy=focusX=focusY=0;}
+    const edge=Math.max(host.clientWidth,host.clientHeight), scale=3200/edge;
+    draw(scale,true);
+    const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    if(!blob)throw Error('無法輸出 PNG');
+    window.KHExport.file(blob,plan?'高雄市區_平面圖.png':'高雄市區_目前視角.png');
+    showStatus('PNG 已匯出');
+   }catch(e){showStatus(e.message)}finally{[mode,angle,pitch,zoom,ox,oy,focusX,focusY]=old;exporting=false;nice();}
+ }
+ document.getElementById('export-png').onclick=()=>exportImage(false);
+ document.getElementById('export-plan').onclick=()=>exportImage(true);
+ document.getElementById('export-model').onclick=()=>{
+   if(exporting)return;exporting=true;showStatus('產生所選模型…');
+   setTimeout(()=>{
+     try{const flat=document.getElementById('export-flat').checked;
+       const blob=window.KHExport.createDae({flags:{...flags},buildings,over,h,X,Y,arches:{rail:rails,dagang:window.khDagangGeom?.()},flat});
+       window.KHExport.file(blob,flat?'高雄市區_平地所選模型.dae':'高雄市區_所選模型.dae');showStatus('模型已匯出');
+     }catch(e){showStatus(e.message)}finally{exporting=false}
+   },30);
+ };
  setMode(window.KH_PENDING_MODE||'clean');
+ if(window.KH_OPEN_PANEL){document.getElementById(window.KH_OPEN_PANEL).open=true;window.KH_OPEN_PANEL=null;}
  window.KH_VIEW={phase:'ready-canvas',buildings:buildings.length,rail:rails.length,mode:()=>mode,features:Object.fromEntries(Object.entries(over).map(([k,v])=>[k,v.length]))};
 };

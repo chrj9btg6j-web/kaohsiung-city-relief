@@ -5,7 +5,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
 (async()=>{
  if(!C||!document.createElement("canvas").getContext("webgl2")) { await window.KHCanvas(); return; }
  if(!C)throw new Error('3D 引擎未載入');
- const meta=await access('./scene.json'), a=new Int16Array(await access('./elevation.bin','buffer'));
+ const [meta,elevation,overlay]=await Promise.all([access('./scene.json'),access('./elevation.bin','buffer'),access('./layers.json')]); const a=new Int16Array(elevation);
  const [w,s,e,n]=meta.bbox, W=meta.width,H=meta.height;
  if(a.length!==W*H)throw new Error('地形資料尺寸不符');
  const rect=C.Rectangle.fromDegrees(w,s,e,n);
@@ -42,15 +42,59 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  document.getElementById('minus').onclick=()=>{camera.zoomOut(Math.max(45,camera.positionCartographic.height*.25));scene.requestRender()};
  frame(false);
  window.KH_VIEW={viewer,phase:'terrain',rail:meta.rail.length};
- document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=async()=>{
-  if(b.dataset.mode==='clean')return;
-  window.KH_PENDING_MODE=b.dataset.mode;
+ let paintMode=window.KH_PENDING_MODE==='color'?'color':'clean', currentImage=null, paintToken=0;const images=new Map();
+ const paintStyle={
+   clean:new C.Cesium3DTileStyle({color:"color('#f2ede3')"}),
+   color:new C.Cesium3DTileStyle({color:"color('#dc9b66')"})
+ };
+ function imageryFor(mode){if(!images.has(mode))images.set(mode,C.SingleTileImageryProvider.fromUrl('./'+mode+'-detail.webp',{rectangle:rect}));return images.get(mode)}
+ async function applyPaint(mode){
+  paintMode=mode;const my=++paintToken;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  const t=window.KH_VIEW.tileset;if(t)t.style=paintStyle[mode];
+  const image=await imageryFor(mode);if(viewer.isDestroyed()||my!==paintToken)return;
+  if(currentImage)viewer.imageryLayers.remove(currentImage,false);
+  currentImage=viewer.imageryLayers.addImageryProvider(image);scene.requestRender();
+ }
+ let launchingWorkbench=false;
+ async function workbench(mode,panel){
+  if(launchingWorkbench)return;launchingWorkbench=true;
+  window.KH_PENDING_MODE=mode;window.KH_OPEN_PANEL=panel;
+  window.KH_FROM_NATIVE=true;
   if(!viewer.isDestroyed())viewer.destroy();
-  await window.KHCanvas().catch(err=>{status('圖層載入失敗，請重新整理');console.error(err)});
+  status('載入圖層工作區');
+  try{await window.KHCanvas()}catch(err){status('圖層載入失敗，請重新整理');console.error(err)}
+ }
+ for (const id of ['layers-panel','exports-panel']){
+  const panel=document.getElementById(id);panel.hidden=false;
+  panel.querySelector('summary').onclick=e=>{e.preventDefault();void workbench(paintMode,id);};
+ }
+ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=async()=>{
+  if(b.dataset.mode==='explode'){await workbench('explode',null);return}
+  await applyPaint(b.dataset.mode);
  });
-
- const image=await C.SingleTileImageryProvider.fromUrl('./land-water.png',{rectangle:rect});
- viewer.imageryLayers.addImageryProvider(image);scene.requestRender();
+ await applyPaint(paintMode);
+ const midX=(w+e)/2,midY=(s+n)/2,lonM=111320*Math.cos(C.Math.toRadians(midY)),latM=110727;
+ const roadInstances=[];
+ for(const [cl,line] of overlay.bridge){
+  if(cl<2||line.length<2)continue;
+  const positions=line.map(([x,y])=>{const X=midX+x/lonM,Y=midY+y/latM;return C.Cartesian3.fromDegrees(X,Y,height(X,Y)+5)});
+  roadInstances.push(new C.GeometryInstance({geometry:new C.PolylineGeometry({positions,width:Math.max(2,cl),vertexFormat:C.PolylineColorAppearance.VERTEX_FORMAT}),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(color('#9b9282'))}}));
+ }
+ if(roadInstances.length)scene.primitives.add(new C.Primitive({geometryInstances:roadInstances,appearance:new C.PolylineColorAppearance(),asynchronous:true}));
+ if(meta.dagang){
+  const pair=meta.dagang.ends.map(([x,y])=>[(x-midX)*lonM,(y-midY)*latM]);
+  const [A,B]=pair,dx=B[0]-A[0],dy=B[1]-A[1],len=Math.hypot(dx,dy), z=meta.dagang.deck_m;
+  const x=(A[0]+B[0])/2,y=(A[1]+B[1])/2;
+  function pos(u,v,h){return C.Cartesian3.fromDegrees(midX+(x+(dx*u-dy*v)/len)/lonM,midY+(y+(dy*u+dx*v)/len)/latM,h)}
+  const points=[];for(let u=-55;u<=55;u+=2.5)points.push(pos(u,2.5+3*Math.pow(Math.cos(u*Math.PI/110),2),z));
+  for(let u=55;u>=-55;u-=2.5)points.push(pos(u,-2.5-3*Math.pow(Math.cos(u*Math.PI/110),2),z));
+  const shell=color('#fffaf0');
+  viewer.entities.add({polygon:{hierarchy:new C.PolygonHierarchy(points),perPositionHeight:true,extrudedHeight:z-.65,material:shell}});
+  const mast=pos(0,2.9,z+meta.dagang.tower_m);
+  viewer.entities.add({polyline:{positions:[pos(0,0,.4),mast],width:3,material:shell}});
+  for(const i of [-45,-34,-23,-12,12,23,34,45])viewer.entities.add({polyline:{positions:[mast,pos(i,i<0?-2.5:2.5,z+1)],width:.95,material:shell}});
+ }
  const deck=color('#90735c'), rails=color('#5f4f44'), pier=color('#aa9581');
  for(const line of meta.rail){
    const positions=line.map(([x,y,z])=>C.Cartesian3.fromDegrees(x,y,z));
@@ -69,7 +113,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
    const ts=await C.Cesium3DTileset.fromUrl('./city.json',{maximumScreenSpaceError:innerWidth<700?20:15,cacheBytes:100000000,maximumCacheOverflowBytes:60000000,skipLevelOfDetail:true,preferLeaves:false,dynamicScreenSpaceError:true});
    if(viewer.isDestroyed()){ts.destroy();return;}
    ts.colorBlendMode=C.Cesium3DTileColorBlendMode.REPLACE;
-   ts.style=new C.Cesium3DTileStyle({color:"color('#f2ede3')"});
+   ts.style=paintStyle[paintMode];
    scene.primitives.add(ts);window.KH_VIEW.tileset=ts;
    let loaded=0,fail=0;
    ts.tileLoad.addEventListener(()=>{loaded++;window.KH_VIEW.loaded=loaded;window.KH_VIEW.phase='ready';status('');clearTimeout(msgDelay)});

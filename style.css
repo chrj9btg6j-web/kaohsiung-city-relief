@@ -28,3 +28,28 @@ button:hover,button[aria-pressed="true"]{background:#35414a}
 input[type="checkbox"],input[type="range"]{accent-color:#e5a36f}
 .layer-content>label{display:grid;gap:.35rem;font-size:.86rem}
 .layer-content select{height:36px;border:1px solid #758089;border-radius:4px;padding:2px 12px;background:#263039;color:#fff;font:inherit}
+:root { --panel:#1d272e; --edge:#53626c; --text:#f1eee8; --accent:#eda970 }
+.view,.zoom,.modes,.layer-panel,.exports-panel{background:var(--panel);border-color:var(--edge)}
+.modes { border-radius:9px; gap:0; padding:3px; overflow:hidden; }
+.modes button{border-radius:6px;}
+button[aria-pressed="true"]{background:#394752;color:#fff;}
+.view{border-radius:9px;padding:3px}
+.view button{border-radius:6px}
+.layer-panel,.exports-panel{top:calc(75px + env(safe-area-inset-top));border-radius:8px;}
+.layer-panel{right:max(12px,env(safe-area-inset-right))}
+.exports-panel{position:absolute;left:max(12px,env(safe-area-inset-left));z-index:2;max-width:calc(100vw - 24px);border:1px solid var(--edge)}
+.exports-panel>summary,.layer-panel>summary{display:flex;align-items:center;gap:7px;padding:9px 11px;cursor:pointer;list-style:none;min-height:42px;color:var(--text)}
+summary::-webkit-details-marker{display:none}
+.export-content{padding:4px 7px 9px;display:grid;gap:1px}
+.export-content button{justify-content:flex-start;border-radius:4px;font-size:.875rem;text-align:left;min-height:40px}
+.export-content label{display:flex;align-items:center;gap:5px;padding:8px 10px;font-size:.83rem}
+#export-status{padding:4px 10px;font-size:.8rem;color:#f1b284}
+[data-icon]{display:inline-flex;justify-content:center;align-items:center;gap:6px}
+[data-icon] svg{width:17px;height:17px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+@media(max-width:550px){
+ .modes{top:max(9px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left))}
+ .modes button,.view button{padding:.55rem .48rem;font-size:.82rem;min-width:40px;}
+ .view{top:max(9px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+ .view [data-icon] svg{display:none}
+ .layer-panel,.exports-panel{top:calc(64px + env(safe-area-inset-top));}
+}
