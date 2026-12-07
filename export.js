@@ -76,7 +76,7 @@ function createDae(o){
  for(const k of ['park','open'])if(meshes[k])for(const rings of over[k]||[])polygon(k,rings,()=>0,q=>hh(q[0],q[1])+.25);
  if(meshes.water){
   const water=details?.hydro?.waters||(over.water||[]).map(p=>[.265,p]);
-  for(const [z,r] of water)polygon('water',r,()=>0,()=>flat?0:z);
+  for(const [z,r] of water)polygon('water',r,()=>0,()=>flat?.015:z);
  }
  if(meshes.terrain&&!flat&&details?.hydro){
   for(const family of [details.hydro.walls,details.hydro.caps])for(const q of family)push(meshes.terrain,q,[0,1,2,0,2,3]);
