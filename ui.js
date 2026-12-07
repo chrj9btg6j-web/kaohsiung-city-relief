@@ -17,7 +17,7 @@ function setHide(value){
  }
 }
 function terrain(value,notify=true){
- on=value;earth.setAttribute('aria-pressed',String(on));earth.setAttribute('aria-label',on?'隱藏地形':'顯示地形');earth.title=on?'隱藏地形（T）':'顯示地形（T）';
+ on=value;const next=on?'切換平面底':'切換起伏地形';earth.setAttribute('aria-pressed',String(on));earth.setAttribute('aria-label',next);earth.title=next+'（T）';earth.querySelector('span').textContent=on?'地形':'平面底';
  if(notify)handler?.(on);
 }
 eye.onclick=()=>setHide(!hidden);earth.onclick=()=>terrain(!on);

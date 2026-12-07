@@ -26,7 +26,6 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  }});
  const viewer=new C.Viewer('map',{baseLayer:false,terrainProvider:terrain,geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,scene3DOnly:true,useBrowserRecommendedResolution:false,msaaSamples:2});
  const scene=viewer.scene; scene.backgroundColor=color('#171e24');scene.globe.baseColor=color('#e6ded1');scene.globe.cartographicLimitRectangle=rect;
- window.KHUI?.hook(on=>{scene.globe.show=on;scene.requestRender();});
  scene.globe.enableLighting=false;scene.globe.maximumScreenSpaceError=2.5;
  if(scene.skyAtmosphere)scene.skyAtmosphere.show=false;if(scene.skyBox)scene.skyBox.show=false;if(scene.sun)scene.sun.show=false;if(scene.moon)scene.moon.show=false;scene.fog.enabled=false;
  scene.globe.depthTestAgainstTerrain=true;
@@ -94,7 +93,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
  async function workbench(mode,panel,theme){
   if(launchingWorkbench)return;launchingWorkbench=true;
   window.KH_PENDING_MODE=mode;window.KH_OPEN_PANEL=panel;window.KH_PENDING_THEME=theme;
-  if(theme||mode==='night'||panel==='analysis-panel'){
+  {
    const p=scene.canvas;
    const centerPoint=new C.Cartesian2(p.clientWidth/2,p.clientHeight/2);
    const hit=scene.globe.pick(camera.getPickRay(centerPoint),scene)||camera.pickEllipsoid(centerPoint);
@@ -104,7 +103,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
      x:(C.Math.toDegrees(c.longitude)-cx)*111320*Math.cos(C.Math.toRadians(cy)),
      y:(C.Math.toDegrees(c.latitude)-cy)*110727,
      zoom:Math.min(42,Math.max(1,12000/camera.positionCartographic.height)),
-     pitch:Math.min(Math.PI/2,Math.max(.33,-camera.pitch))
+     pitch:Math.min(Math.PI/2,Math.max(.33,-camera.pitch)), angle:camera.heading
     };
    }
   }
@@ -113,6 +112,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   status('載入圖層工作區');
   try{await window.KHCanvas()}catch(err){status('圖層載入失敗，請重新整理');console.error(err)}
  }
+ window.KHUI?.hook(on=>{if(!on)void workbench(paintMode,null);});
  for(const key of ['use','plan']){
   const btn=document.getElementById('theme-'+key);
   if(btn){btn.hidden=false;btn.onclick=()=>void workbench(paintMode,null,key);}
@@ -122,7 +122,7 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   panel.querySelector('summary').onclick=e=>{e.preventDefault();void workbench(paintMode,id);};
  }
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=async()=>{
-  if(b.dataset.mode==='explode'||b.dataset.mode==='night'){await workbench(b.dataset.mode,null);return}
+  if(b.dataset.mode==='explode'){await workbench(b.dataset.mode,null);return}
   await applyPaint(b.dataset.mode);
  });
  await applyPaint(paintMode);

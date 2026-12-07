@@ -9,21 +9,22 @@ window.KHCanvas=async function(){
  canvas.setAttribute('aria-label','拖曳旋轉、雙指縮放高雄立體模型');
  const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('Canvas unavail.');
  const hc=m.width,hr=m.height;
- function h(x,y){
+ function sourceHeight(x,y){
   const u=Math.max(0,Math.min(hc-1,(x+X)/(2*X)*(hc-1))),v=Math.max(0,Math.min(hr-1,(Y-y)/(2*Y)*(hr-1)));
   const i=Math.min(hc-2,Math.floor(u)),j=Math.min(hr-2,Math.floor(v)),s=u-i,t=v-j,k=j*hc+i;
   return ((1-t)*((1-s)*a[k]+s*a[k+1])+t*((1-s)*a[k+hc]+s*a[k+hc+1]))/10;
  }
+ const h=(x,y)=>window.KHUI?.terrainOn()===false?0:sourceHeight(x,y);
  const refs=new Map(over.facilities.map((f,i)=>[`${f.row}:${f.ring}`,i]));
  const oldBuildings=model.flatMap(([ht,base,...rings],row)=>rings.map((pts,ring)=>{if(pts.length<3)return null;
-   const x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length,z=h(x,y);const relTop=Math.max(base+.4,heights[`${row}:${ring}`]??ht);return{pts,x,y,z:z+base,top:z+relTop,relBase:base,relTop,fid:refs.get(`${row}:${ring}`)}
+   const x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length,z=sourceHeight(x,y);const relTop=Math.max(base+.4,heights[`${row}:${ring}`]??ht);return{pts,x,y,z:z+base,top:z+relTop,relBase:base,relTop,fid:refs.get(`${row}:${ring}`)}
  }).filter(Boolean));
  let buildings=oldBuildings,districtReady=false,districtPending=false;
  function detailedBuildings(){
   if(districtReady||districtPending)return;
   districtPending=true;
   window.KHDistrict.load().then(rows=>{
-   buildings=rows.map(u=>{const z=h(u.x,u.y);return{...u,z:z+u.relBase,top:z+u.relTop}});
+   buildings=rows.map(u=>{const z=sourceHeight(u.x,u.y);return{...u,z:z+u.relBase,top:z+u.relTop}});
    districtReady=true; window.KH_VIEW.buildings=buildings.length;nice();
   }).catch(console.warn).finally(()=>districtPending=false);
  }
@@ -36,7 +37,7 @@ window.KHCanvas=async function(){
  const pointerActive=new Map();
  let setMeasureTap=()=>false;
  let angle=.30,pitch=.83,zoom=1,ox=0,oy=0,queued=false,mode='clean',gap=64,pick=-1,focusX=0,focusY=0;
- const defs=[['terrain','地形','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['sidewalk','人行道','#e9d5b4'],['median','分隔島','#8fa483'],['marking','已核對標線','#e6d7a7'],['crosswalk','斑馬線（依圖資）','#f6eee1'],['bridge','道路橋梁','#859eb7'],['dagang','大港橋','#e8ddbd'],['lamp','路燈','#687481'],['signal','交通號誌','#383d42'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
+ const defs=[['terrain','起伏地形（取消勾選後保留平面底）','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['sidewalk','人行道','#e9d5b4'],['median','分隔島','#8fa483'],['marking','已核對標線','#e6d7a7'],['crosswalk','斑馬線（依圖資）','#f6eee1'],['bridge','道路橋梁','#859eb7'],['dagang','大港橋','#e8ddbd'],['lamp','路燈','#687481'],['signal','交通號誌','#383d42'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
  const flags=Object.fromEntries(defs.map(d=>[d[0],d[0]==='terrain'?window.KHUI?.terrainOn()??true:true])), paint={park:'#70a080',open:'#b1ba85',road:'#606568',bridge:'#565b60',rail:'#976d8c'};
  const topo=document.createElement('canvas');topo.width=raster.width;topo.height=raster.height;
  const tc=topo.getContext('2d',{willReadFrequently:true});tc.drawImage(raster,0,0);
@@ -60,7 +61,8 @@ window.KHCanvas=async function(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#171e24';ctx.fillRect(0,0,wid,hei);
   const A=Math.cos(angle),B=Math.sin(angle),Q=Math.sin(pitch),T=Math.cos(pitch);
   const sc=zoom*.84*Math.min(wid/(2*X*Math.abs(A)+2*Y*Math.abs(B)),hei/(Q*(2*Y*Math.abs(A)+2*X*Math.abs(B))));
-  const activeLayers=defs.filter(d=>flags[d[0]]);
+  const flatBase=!flags.terrain;
+  const activeLayers=defs.filter(d=>d[0]==='terrain'||flags[d[0]]);
   const sep=mode==='explode'?Math.min(52,hei*.052)*(gap/64):0, spread=sep*Math.max(0,activeLayers.length-1);
   const mx=wid/2+ox,my=hei/2+oy+spread/2;
   const vertical=Q*(2*Y*Math.abs(A)+2*X*Math.abs(B));
@@ -70,6 +72,7 @@ window.KHCanvas=async function(){
   const frame=[[-X,Y,0],[X,Y,0],[X,-Y,0],[-X,-Y,0]];
   const depth=o=>A*o.y+B*o.x;
   const drawLand=project=>{
+   if(flatBase){flip(project,frame,mode==='clean'?'#e6ded1':'#e0dcca','#b9b4a7',.7);return;}
    ctx.save();const p=project(-X,Y),r=project(X,Y),b=project(-X,-Y);
    ctx.transform((r[0]-p[0])/raster.width,(r[1]-p[1])/raster.width,(b[0]-p[0])/raster.height,(b[1]-p[1])/raster.height,p[0],p[1]);
    if(T<.10){ctx.drawImage(raster,0,0);ctx.restore();return}
@@ -103,9 +106,9 @@ window.KHCanvas=async function(){
   
   const drawHydro=project=>{
    const d=sceneDetail?.hydro;
-   if(!d){for(const poly of over.water||[])polyDetail(poly,project,()=>.265,'#6994a8');return}
-   for(const [z,poly,marine] of d.waters)polyDetail(poly,project,()=>z,marine?'#527988':'#689eae');
-   if(T>.07&&size>.21&&mode!=='explode'){
+   if(!d){for(const poly of over.water||[])polyDetail(poly,project,()=>flatBase?.015:.265,'#6994a8');return}
+   for(const [z,poly,marine] of d.waters)polyDetail(poly,project,()=>flatBase?.015:z,marine?'#527988':'#689eae');
+   if(!flatBase&&T>.07&&size>.21&&mode!=='explode'){
     const shore=[];
     for(const [kind,r] of [['wall',d.walls],['cap',d.caps]])for(const pts of r){
      const [x,y,z]=pts[0],q=project(x,y,z);
@@ -294,7 +297,7 @@ window.KHCanvas=async function(){
    const tris=[];
    for(const g of sceneDetail?.landmarks||[]){
     if((g.layer||'bridge')!==key)continue;
-    const c=mode==='night'?'#4c525c':mode==='clean'?'#eee9dc':g.color||'#f7f3e8';
+    const c=mode==='clean'?'#eee9dc':g.color||'#f7f3e8';
     const r0=project(...g.positions[0]);
     if(r0[0]<-300||r0[0]>wid+300||r0[1]<-300||r0[1]>hei+300)continue;
     for(const f of g.triangles){
@@ -389,7 +392,7 @@ window.KHCanvas=async function(){
      ctx.drawImage(img,0,0);ctx.restore();
      // Keep the tallest silhouettes above the overview footprint raster.
      const tall=oldBuildings.filter(u=>u.relTop>=35&&u.fid===undefined).sort((a,b)=>depth(b)-depth(a));
-     for(const u of tall)flip(project,u.pts.map(([x,y])=>[x,y,u.top]),colored?'#e7ba90':'#f3eee4');
+     for(const u of tall)flip(project,u.pts.map(([x,y])=>[x,y,flatBase?u.relTop:u.top]),colored?'#e7ba90':'#f3eee4');
      return;
     }
    }
@@ -399,10 +402,10 @@ window.KHCanvas=async function(){
     const landmark=u.fid!==undefined;
     if(key==='facility'&&(!landmark||(pick>=0&&pick<over.facilities.length&&u.fid!==pick)))continue;
     if(key==='build'&&landmark)continue;
-    const [px,py]=project(u.x,u.y,u.top);
+    const [px,py]=project(u.x,u.y,flatBase?u.relTop:u.top);
     if(px<-100||px>wid+100||py<-120||py>hei+100)continue;
     if(size*.8<.12 && u.top-u.z<7 && u.pts.length<5 && !landmark)continue;
-    use.push(u);
+    use.push(flatBase?{...u,z:u.relBase,top:u.relTop}:u);
    }
    const faces=[];
    const cameraDepth=(x,y,z)=>T*(B*x+A*y)-Q*z;
@@ -410,8 +413,8 @@ window.KHCanvas=async function(){
     const landmark=u.fid!==undefined;
     const rs=u.rings||[u.pts];
     const tint=useIndex?(window.KHThemes.buildingTint(useIndex,u)||'#ded7cc'):null;
-    const roof=mode==='night'?'#404652':tint?shadeHex(tint,1.09):colored?(landmark?'#ffd09d':'#e7ba90'):'#f3eee4';
-    const line=mode==='night'?null:key==='facility'?'#a75435':zoom>3?'#d0c9ba':null;
+    const roof=tint?shadeHex(tint,1.09):colored?(landmark?'#ffd09d':'#e7ba90'):'#f3eee4';
+    const line=key==='facility'?'#a75435':zoom>3?'#d0c9ba':null;
     if(T>.06)for(let fi=0;fi<rs.length;fi++){
      const ring=rs[fi];
      let area=0;for(let j=0;j<ring.length;j++){const [x,y]=ring[j],[a,b]=ring[(j+1)%ring.length];area+=x*b-a*y;}
@@ -421,7 +424,7 @@ window.KHCanvas=async function(){
       const vx=a-x,vy=b-y;
       if(Math.hypot(vx,vy)<.05||(vy*B-vx*A)*front>=-.0001)continue;
       const side=(.58*vy+.82*vx)*front>=0;
-      const tone=mode==='night'?(side?'#242c3a':'#303746'):tint?shadeHex(tint,side?.73:.89):colored?(landmark?(side?'#b55837':'#d46e47'):(side?'#ab805d':'#c49770')):(side?'#a69e90':'#c1b9ac');
+      const tone=tint?shadeHex(tint,side?.73:.89):colored?(landmark?(side?'#b55837':'#d46e47'):(side?'#ab805d':'#c49770')):(side?'#a69e90':'#c1b9ac');
       faces.push([cameraDepth((x+a)/2,(y+b)/2,(u.z+u.top)/2),[[x,y,u.z],[a,b,u.z],[a,b,u.top],[x,y,u.top]],tone]);
      }
     }
@@ -439,42 +442,12 @@ window.KHCanvas=async function(){
     if(line){ctx.strokeStyle=line;ctx.lineWidth=.46;ctx.stroke();}
    }
   };
-  let nightDone=false;
-  const drawNight=()=>{nightDone=true;
-  if(mode==='night'){
-   ctx.fillStyle='rgba(8,15,29,.79)';ctx.fillRect(0,0,wid,hei);
-   if(flags.lamp&&sceneDetail?.chunks?.lamp){
-    const lit=[], seen=new Set(),project=layerProj('lamp');
-    for(const tile of sceneDetail.chunks.lamp.values()){
-     const p=project(tile.x,tile.y,h(tile.x,tile.y)),m=size*310+23;
-     if(p[0]<-m||p[0]>wid+m||p[1]<-m||p[1]>hei+m)continue;
-     for(const [x,y,lampHeight] of tile.rows){
-      const land=h(x,y)+.24,q=project(x,y,land),top=project(x,y,land+(lampHeight>0?lampHeight:7));
-      if(q[0]<-18||q[0]>wid+18||q[1]<-18||q[1]>hei+18)continue;
-      const k=Math.round(q[0]/(size>.40?2.5:6))+':'+Math.round(q[1]/(size>.40?2.5:6));
-      if(seen.has(k))continue;seen.add(k);lit.push([q,top,lampHeight]);
-     }
-    }
-    ctx.save();ctx.globalCompositeOperation='screen';
-    for(const [q,top,ht] of lit){
-     const radius=Math.max(1.9,Math.min(19,size*(ht>0?ht*.76:5)+2.25));
-     const grad=ctx.createRadialGradient(q[0],q[1],0,q[0],q[1],radius);
-     grad.addColorStop(0,'rgba(224,172,89,.32)');grad.addColorStop(.48,'rgba(226,163,75,.16)');grad.addColorStop(1,'rgba(228,136,44,0)');
-     ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(q[0],q[1],radius,radius*Math.max(.38,Q),0,0,Math.PI*2);ctx.fill();
-     if(size>.15){ctx.fillStyle='rgba(255,220,149,.83)';ctx.beginPath();ctx.arc(top[0],top[1],Math.max(.50,Math.min(1.4,size*.44+.5)),0,Math.PI*2);ctx.fill();}
-    }
-    ctx.restore();
-   }
-  }
-  };
   if(mode==='explode'&&activeLayers.length>1){
    ctx.setLineDash([3,5]);ctx.strokeStyle='#65717b';ctx.lineWidth=.8;
    for(const corner of frame){const a=layerProj(activeLayers[0][0])(...corner), b=layerProj(activeLayers[activeLayers.length-1][0])(...corner);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
    ctx.setLineDash([]);
   }
-  if(thematic.use&&!flags.terrain)drawUse(layerProj('terrain'));
-  if(!flags.terrain)drawPopulation(layerProj('terrain'));
-  for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['sidewalk'],['median'],['marking'],['crosswalk'],['bridge'],['dagang'],['lamp'],['signal'],['rail'],['elevated'],['build'],['facility']].filter(d=>flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
+  for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['sidewalk'],['median'],['marking'],['crosswalk'],['bridge'],['dagang'],['lamp'],['signal'],['rail'],['elevated'],['build'],['facility']].filter(d=>d[0]==='terrain'||flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
    const project=layerProj(key);
    if(mode==='explode'&&key!=='terrain'&&sep>3)flip(project,frame,'rgba(49,65,75,.12)','#75808a',.7);
    if(key==='terrain'){drawLand(project);if(thematic.use)drawUse(project);drawPopulation(project);}
@@ -490,10 +463,9 @@ window.KHCanvas=async function(){
    else if(window.KHSceneDetail.styles[key])drawStreet(key,project);
    else if(key==='rail')drawNetwork(key,project);
    else if(key==='elevated')drawTracks(project,mode!=='clean');
-   else {if(mode==='night'&&!nightDone)drawNight();ctx.globalAlpha=metrics?.showPopulation ? .46 : 1;drawBuildings(key,project,mode!=='clean'); if(key==='facility')drawLandmarks(key,project);ctx.globalAlpha=1;}
+   else {ctx.globalAlpha=metrics?.showPopulation ? .46 : 1;drawBuildings(key,project,mode!=='clean'); if(key==='facility')drawLandmarks(key,project);ctx.globalAlpha=1;}
   }
   if(thematic.plan)drawPlans(layerProj('plan'));
-  if(mode==='night'&&!nightDone)drawNight();
   drawTraffic(layerProj('measure'));
   const transit=window.KHTransit;
   seenTransit=[];
@@ -609,14 +581,14 @@ window.KHCanvas=async function(){
  document.getElementById('export-model').onclick=()=>{
    if(exporting)return;exporting=true;showStatus('產生所選模型…');
    setTimeout(async()=>{
-     try{const flat=document.getElementById('export-flat').checked;
-       const selected={...flags}, exportBuildings=(selected.build||selected.facility)?await window.KHDistrict.load():[];
+     try{const flat=!flags.terrain||document.getElementById('export-flat').checked;
+       const selected={...flags,terrain:true}, exportBuildings=(selected.build||selected.facility)?await window.KHDistrict.load():[];
        const details=await window.KHSceneDetail.layers();
        const themes={
         current:thematic.use?themeData?.current:null,
         planning:thematic.plan?themeData?.planning:null
        };
-       const blob=window.KHExport.createDae({flags:selected,buildings:exportBuildings,over,details,h,X,Y,arches:{rail:rails,dagang:window.khDagangGeom?.()},themes,flat});
+       const blob=window.KHExport.createDae({flags:selected,buildings:exportBuildings,over,details,h:sourceHeight,X,Y,arches:{rail:rails,dagang:window.khDagangGeom?.()},themes,flat});
        window.KHExport.file(blob,flat?'高雄市區_平地所選模型.dae':'高雄市區_所選模型.dae');showStatus('模型已匯出');
      }catch(e){showStatus(e.message)}finally{exporting=false}
    },30);
@@ -625,6 +597,7 @@ window.KHCanvas=async function(){
  if(state){
   focusX=bound(state.x,-X,X);focusY=bound(state.y,-Y,Y);zoom=bound(state.zoom,1,42);
   if(state.pitch) pitch=state.pitch;
+  if(Number.isFinite(state.angle))angle=state.angle;
   nice();
  }
  for(const [key,f] of [['use','current'],['plan','planning']]){
@@ -643,5 +616,5 @@ window.KHCanvas=async function(){
   if(themeState===key)void btn.onclick();
  }
  if(window.KH_OPEN_PANEL){document.getElementById(window.KH_OPEN_PANEL).open=true;window.KH_OPEN_PANEL=null;}
- window.KH_VIEW={phase:'ready-canvas',buildings:buildings.length,rail:rails.length,mode:()=>mode,features:Object.fromEntries(Object.entries(over).map(([k,v])=>[k,v.length]))};
+ window.KH_VIEW={phase:'ready-canvas',buildings:buildings.length,rail:rails.length,mode:()=>mode,base:()=>flags.terrain?'terrain':'flat',groundAt:h,features:Object.fromEntries(Object.entries(over).map(([k,v])=>[k,v.length]))};
 };
