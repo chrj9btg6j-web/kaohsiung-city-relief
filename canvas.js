@@ -24,10 +24,13 @@ window.KHCanvas=async function(){
   }).catch(console.warn).finally(()=>districtPending=false);
  }
  const districtAtlas=k=>window.KHDistrict.atlas(k);
- let sceneDetail=null;
+ let sceneDetail=null,themeData=null;
+ const thematic={use:false,plan:false};
+ const themeState=window.KH_PENDING_THEME;window.KH_PENDING_THEME=null;
+ const state=window.KH_PENDING_BOOKMARK;window.KH_PENDING_BOOKMARK=null;
  window.KHSceneDetail.layers().then(x=>{sceneDetail=x;nice()});
  let angle=.30,pitch=.83,zoom=1,ox=0,oy=0,queued=false,mode='clean',gap=64,pick=-1,focusX=0,focusY=0;
- const defs=[['terrain','地形','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['marking','路口標線','#e6d7a7'],['bridge','道路橋梁','#859eb7'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
+ const defs=[['terrain','地形','#bdc3a3'],['water','水體','#76a2b8'],['park','公園','#70a080'],['open','開放空間','#b1ba85'],['road','道路','#4f6c7f'],['sidewalk','人行道','#e9d5b4'],['median','分隔島','#8fa483'],['marking','道路標線','#e6d7a7'],['bridge','道路橋梁','#859eb7'],['dagang','大港橋','#e8ddbd'],['lamp','路燈','#687481'],['signal','交通號誌','#383d42'],['rail','平面輕軌／鐵道','#ba93ae'],['elevated','高架捷運／輕軌','#dc9a72'],['build','一般房屋','#d2a16e'],['facility','知名設施','#ed8054']];
  const flags=Object.fromEntries(defs.map(d=>[d[0],true])), paint={park:'#70a080',open:'#b1ba85',road:'#5f7989',bridge:'#7697b0',rail:'#976d8c'};
  const topo=document.createElement('canvas');topo.width=raster.width;topo.height=raster.height;
  const tc=topo.getContext('2d',{willReadFrequently:true});tc.drawImage(raster,0,0);
@@ -131,6 +134,38 @@ window.KHCanvas=async function(){
    if(!sceneDetail?.markings.length)return;
    for(const [ink,kind,ring] of sceneDetail.markings)polyDetail([ring],project,([x,y])=>h(x,y)+.38,ink==='yellow'?'#e7b452':'#f9f7ef');
   };
+  const drawStreet=(key,project)=>{
+   const [_,tint,clean,z]=window.KHSceneDetail.styles[key];
+   if(key==='sidewalk'||key==='median'){
+    for(const rings of sceneDetail?.streets?.[key]||[]){
+     const pt=rings[0]?.[0];if(!pt)continue;
+     const q=project(...pt,0);
+     if(q[0]<-400||q[1]<-430||q[0]>wid+400||q[1]>hei+430)continue;
+     polyDetail(rings,project,([x,y])=>h(x,y)+z,mode==='clean'?clean:tint);
+    }
+    return;
+   }
+   if(size<.31)return;
+   const view=[];
+   const tiles=sceneDetail?.chunks?.[key]||new Map();
+   for(const tile of tiles.values()){
+    const q=project(tile.x,tile.y,h(tile.x,tile.y)),m=size*315+45;
+    if(q[0]<-m||q[0]>wid+m||q[1]<-m||q[1]>hei+m)continue;
+    for(const [x,y,height] of tile.rows){
+    const b=h(x,y)+.3,q=project(x,y,b);
+    if(q[0]<-30||q[1]<-30||q[0]>wid+30||q[1]>hei+30)continue;
+    view.push([depth({x,y}),x,y,b,height]);
+    }
+   }
+   view.sort((a,b)=>b[0]-a[0]);
+   for(const [_,x,y,b,height] of view){
+    const end=b+(height>0?height:key==='lamp'?7:4.4);
+    const q=project(x,y,b),r=project(x,y,end);
+    ctx.strokeStyle=mode==='clean'?clean:tint;ctx.lineWidth=Math.max(.66,size*.13);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...q);ctx.lineTo(...r);ctx.stroke();
+    ctx.fillStyle=key==='lamp'?'#d3cbbb':'#503e33';
+    ctx.fillRect(r[0]-.60,r[1]-.1,Math.max(1.2,size*.45),Math.max(.8,size*(key==='signal'?.8:.24)));
+   }
+  };
   const drawLandmarks=(key,project)=>{
    const tris=[];
    for(const g of sceneDetail?.landmarks||[]){
@@ -185,8 +220,43 @@ window.KHCanvas=async function(){
     flip(project,row.ring,'#f9f6eb','#a8a394',.55);
     row.ribs.forEach((line,i)=>{linePath(line,project);ctx.lineWidth=i?Math.max(.32,size*.25):Math.max(.58,size*1.8);ctx.strokeStyle='#f9f6eb';ctx.stroke()});
   };
+  const shadeHex=(hex,l)=>'#'+hex.slice(1).match(/../g).map(c=>Math.min(255,Math.round(parseInt(c,16)*l)).toString(16).padStart(2,'0')).join('');
+  const useIndex=thematic.use?themeData?.current?.index:null;
+  const drawUse=project=>{
+   const d=themeData?.current;if(!d)return;
+   if(d.image){
+    const p=project(-X,Y),r=project(X,Y),b=project(-X,-Y);
+    ctx.save();ctx.globalAlpha=.49;ctx.transform((r[0]-p[0])/d.image.width,(r[1]-p[1])/d.image.width,(b[0]-p[0])/d.image.height,(b[1]-p[1])/d.image.height,p[0],p[1]);
+    ctx.drawImage(d.image,0,0);ctx.restore();
+   }
+   for(const o of d.rows||[])polyDetail(o.poly,project,([x,y])=>h(x,y)+.085,o.tint+'a8');
+  };
+  const drawPlans=project=>{
+   const d=themeData?.planning;if(!d)return;
+   const inside=[];
+   for(const o of d.rows||[]){
+    const q=project(o.cx,o.cy,0);
+    if(q[0]<-o.span*size-100||q[1]<-o.span*size-120||q[0]>wid+o.span*size+100||q[1]>hei+o.span*size+120)continue;
+    inside.push(o);
+   }
+   inside.sort((a,b)=>depth({x:b.cx,y:b.cy})-depth({x:a.cx,y:a.cy}));
+   const rise=24,walls=T>.05&&size*rise*T>=2.4;
+   for(const {poly,tint} of inside){
+    if(walls)for(const r of poly)for(let k=0;k<r.length;k++){
+     const a=r[k],b=r[(k+1)%r.length],za=h(...a)+.49,zb=h(...b)+.49;
+     if(a[0]===b[0]&&a[1]===b[1])continue;
+     flip(project,[[...a,za],[...b,zb],[...b,zb+rise],[...a,za+rise]],tint+'35');
+    }
+    polyDetail(poly,project,([x,y])=>h(x,y)+rise+.49,tint+(walls?'19':'32'));
+    ctx.strokeStyle=tint+(walls?'a6':'ce');ctx.lineWidth=walls?.9:.78;ctx.lineJoin='round';
+    for(const r of poly){
+     linePath(r.map(([x,y])=>[x,y,h(x,y)+rise+.49]),project);
+     ctx.closePath();ctx.stroke();
+    }
+   }
+  };
   const drawBuildings=(key,project,colored)=>{
-   if(key==='build'&&size<.22){
+   if(!useIndex&&key==='build'&&size<.22){
     const img=districtAtlas(colored?'color':'clean');
     img.onload=nice;
     if(img.complete&&img.naturalWidth){
@@ -199,7 +269,7 @@ window.KHCanvas=async function(){
      return;
     }
    }
-   if(size>=.22||zoom>2) detailedBuildings();
+   if(useIndex||size>=.22||zoom>2) detailedBuildings();
    const use=[];
    for(const u of buildings){
     const landmark=u.fid!==undefined;
@@ -214,14 +284,15 @@ window.KHCanvas=async function(){
    for(const u of use){
     const landmark=u.fid!==undefined;
     const r=u.pts;
+    const useTint=useIndex?(window.KHThemes.buildingTint(useIndex,u)||'#ded7cc'):null;
     if(T>.06)for(let j=0;j<r.length;j++){
      const [x,y]=r[j],[a,b]=r[(j+1)%r.length];
      if(Math.abs(a-x)+Math.abs(b-y)<2)continue;
      const side=(B*(a-x)+A*(b-y))>0;
-     const tone=colored?(landmark?(side?'#b55837':'#d46e47'):(side?'#ab805d':'#c49770')):(side?'#a69e90':'#bfb6a7');
+     const tone=useTint?shadeHex(useTint,side?.67:.84):colored?(landmark?(side?'#b55837':'#d46e47'):(side?'#ab805d':'#c49770')):(side?'#a69e90':'#bfb6a7');
      flip(project,[[x,y,u.z],[a,b,u.z],[a,b,u.top],[x,y,u.top]],tone);
     }
-    const roof=colored?(landmark?'#ffd09d':'#e7ba90'):'#f3eee4', line=key==='facility'?'#a75435':zoom>3?'#d7cfc0':null;
+    const roof=useTint?shadeHex(useTint,1.09):colored?(landmark?'#ffd09d':'#e7ba90'):'#f3eee4', line=key==='facility'?'#a75435':zoom>3?'#d7cfc0':null;
     if(u.rings?.length>1){
      ctx.beginPath();for(const ring of u.rings){ctx.moveTo(...project(...ring[0],u.top));for(let i=1;i<ring.length;i++)ctx.lineTo(...project(...ring[i],u.top));ctx.closePath();}
      ctx.fillStyle=roof;ctx.fill('evenodd');if(line){ctx.strokeStyle=line;ctx.lineWidth=.45;ctx.stroke();}
@@ -233,20 +304,29 @@ window.KHCanvas=async function(){
    for(const corner of frame){const a=layerProj(activeLayers[0][0])(...corner), b=layerProj(activeLayers[activeLayers.length-1][0])(...corner);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
    ctx.setLineDash([]);
   }
-  for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['marking'],['bridge'],['rail'],['elevated'],['build'],['facility']].filter(d=>flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
+  if(thematic.use&&!flags.terrain)drawUse(layerProj('terrain'));
+  for(const [key] of (mode==='clean'?[['terrain'],['water'],['open'],['park'],['road'],['path'],['sidewalk'],['median'],['marking'],['bridge'],['dagang'],['lamp'],['signal'],['rail'],['elevated'],['build'],['facility']].filter(d=>flags[d[0]]||(d[0]==='path'&&flags.road)):activeLayers)){
    const project=layerProj(key);
    if(mode==='explode'&&key!=='terrain'&&sep>3)flip(project,frame,'rgba(49,65,75,.12)','#75808a',.7);
-   if(key==='terrain')drawLand(project);
+   if(key==='terrain'){drawLand(project);if(thematic.use)drawUse(project);}
    else if(key==='park'||key==='open'||key==='water'){drawParks(key,project);if(key==='open'&&size>.15)drawLandmarks(key,project);}
    else if(key==='road'||key==='bridge'||key==='path'){
     if(key!=='path'&&sceneDetail?.enabled)drawSurfaces(key,project);else drawNetwork(key,project);
     if(key==='road'&&mode!=='clean')drawNetwork('path',project);
-    if(key==='bridge')drawDagang(project);
+
    }
+   else if(key==='dagang')drawDagang(project);
    else if(key==='marking')drawMarkings(project);
+   else if(window.KHSceneDetail.styles[key])drawStreet(key,project);
    else if(key==='rail')drawNetwork(key,project);
    else if(key==='elevated')drawTracks(project,mode!=='clean');
    else {drawBuildings(key,project,mode!=='clean'); if(key==='facility')drawLandmarks(key,project);}
+  }
+  if(thematic.plan)drawPlans(layerProj('plan'));
+  if(thematic.use&&themeData?.current){
+   const msg='國土利用現況調查｜內政部國土測繪中心';ctx.save();ctx.font='11px system-ui';
+   const len=ctx.measureText(msg).width;ctx.fillStyle='rgba(23,30,36,.88)';ctx.fillRect(9,hei-23,len+12,18);
+   ctx.fillStyle='#f5f2ea';ctx.fillText(msg,15,hei-10);ctx.restore();
   }
 
  }
@@ -281,6 +361,7 @@ window.KHCanvas=async function(){
  if(m.dagang){
   const [u,v]=m.dagang.ends;siteTargets.push({name:'大港橋',x:((u[0]+v[0])/2-cx)*sx,y:((u[1]+v[1])/2-cy)*sy,detail:true});
  }
+ siteTargets.push({name:'中央公園西側街道',x:(120.30005-cx)*sx,y:(22.62435-cy)*sy,detail:true});
  siteTargets.forEach((f,i)=>choose.append(new Option(f.name,String(i))));
  defs.forEach(([id,label,color])=>{
    const l=document.createElement('label'),input=document.createElement('input'), sw=document.createElement('i');input.type='checkbox';input.checked=flags[id];input.dataset.layer=id;sw.style.setProperty('--ink',color);
@@ -325,12 +406,36 @@ window.KHCanvas=async function(){
      try{const flat=document.getElementById('export-flat').checked;
        const selected={...flags}, exportBuildings=(selected.build||selected.facility)?await window.KHDistrict.load():[];
        const details=await window.KHSceneDetail.layers();
-       const blob=window.KHExport.createDae({flags:selected,buildings:exportBuildings,over,details,h,X,Y,arches:{rail:rails,dagang:window.khDagangGeom?.()},flat});
+       const themes={
+        current:thematic.use?themeData?.current:null,
+        planning:thematic.plan?themeData?.planning:null
+       };
+       const blob=window.KHExport.createDae({flags:selected,buildings:exportBuildings,over,details,h,X,Y,arches:{rail:rails,dagang:window.khDagangGeom?.()},themes,flat});
        window.KHExport.file(blob,flat?'高雄市區_平地所選模型.dae':'高雄市區_所選模型.dae');showStatus('模型已匯出');
      }catch(e){showStatus(e.message)}finally{exporting=false}
    },30);
  };
  setMode(window.KH_PENDING_MODE||'clean');
+ if(state){
+  focusX=bound(state.x,-X,X);focusY=bound(state.y,-Y,Y);zoom=bound(state.zoom,1,42);
+  if(state.pitch) pitch=state.pitch;
+  nice();
+ }
+ for(const [key,f] of [['use','current'],['plan','planning']]){
+  const btn=document.getElementById('theme-'+key);
+  if(!btn)continue;
+  btn.hidden=false;
+  btn.onclick=async()=>{
+   if(thematic[key]){thematic[key]=false;btn.setAttribute('aria-pressed','false');window.KHThemes.legend(thematic,themeData);nice();return;}
+   btn.disabled=true;btn.setAttribute('aria-busy','true');
+   try{
+    themeData=await window.KHThemes.load();
+    if(!themeData[f])throw Error(key==='use'?'現況圖層載入失敗':'都市計畫圖層載入失敗');
+    thematic[key]=true;btn.setAttribute('aria-pressed','true');window.KHThemes.legend(thematic,themeData);nice();
+   }catch(err){window.KHThemes.error(err.message)}finally{btn.disabled=false;btn.removeAttribute('aria-busy');}
+  };
+  if(themeState===key)void btn.onclick();
+ }
  if(window.KH_OPEN_PANEL){document.getElementById(window.KH_OPEN_PANEL).open=true;window.KH_OPEN_PANEL=null;}
  window.KH_VIEW={phase:'ready-canvas',buildings:buildings.length,rail:rails.length,mode:()=>mode,features:Object.fromEntries(Object.entries(over).map(([k,v])=>[k,v.length]))};
 };

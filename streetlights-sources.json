@@ -1,0 +1,86 @@
+[
+  {
+    "district": "三民區",
+    "page": "https://data.gov.tw/dataset/104467",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/205d20a2-be6c-4987-b51d-90f2aa9735ce",
+    "total_src": 15658,
+    "bbox": 15625
+  },
+  {
+    "district": "鹽埕區",
+    "page": "https://data.gov.tw/dataset/104468",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/a365dc6e-b36d-452a-b2a3-575ab8c58471",
+    "total_src": 1729,
+    "bbox": 1728
+  },
+  {
+    "district": "前金區",
+    "page": "https://data.gov.tw/dataset/104466",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/5ebf1e69-c7d5-45a4-8684-95af74cd78b4",
+    "total_src": 1814,
+    "bbox": 1814
+  },
+  {
+    "district": "苓雅區",
+    "page": "https://data.gov.tw/dataset/104465",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/b8c70855-b4e6-47b8-ae90-0627ded3da2c",
+    "total_src": 7781,
+    "bbox": 7779
+  },
+  {
+    "district": "鼓山區",
+    "page": "https://data.gov.tw/dataset/104479",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/15cd90d5-34e8-453a-838a-9f6b45477771",
+    "total_src": 7526,
+    "bbox": 7103
+  },
+  {
+    "district": "新興區",
+    "page": "https://data.gov.tw/dataset/104509",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/038ae4e3-40f7-4f7b-85a6-e4f4606e471b",
+    "total_src": 2723,
+    "bbox": 2723
+  },
+  {
+    "district": "前鎮區",
+    "page": "https://data.gov.tw/dataset/104507",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/5197dfd5-b577-4dec-a80f-5f3440d7e7ce",
+    "total_src": 11430,
+    "bbox": 10244
+  },
+  {
+    "district": "鳳山區",
+    "page": "https://data.gov.tw/dataset/104491",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/2dba3208-a100-4b63-95e1-99d423dd9440",
+    "total_src": 16858,
+    "bbox": 6200
+  },
+  {
+    "district": "小港區",
+    "page": "https://data.gov.tw/dataset/104505",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/a3d83484-ccc5-4050-9a5f-97b5e93250e8",
+    "total_src": 11600,
+    "bbox": 224
+  },
+  {
+    "district": "左營區",
+    "page": "https://data.gov.tw/dataset/104504",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/5c5599da-d890-4944-9533-04d8b8c11a67",
+    "total_src": 9405,
+    "bbox": 5338
+  },
+  {
+    "district": "鳥松區",
+    "page": "https://data.gov.tw/dataset/104488",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/449a340c-68c4-4113-bbe7-5e4222bc21df",
+    "total_src": 5649,
+    "bbox": 1038
+  },
+  {
+    "district": "旗津區",
+    "page": "https://data.gov.tw/dataset/104508",
+    "source": "https://openapi.kcg.gov.tw/Api/Service/Get/1505b964-20d7-4ab7-9da0-90a07d6e7f5c",
+    "total_src": 1767,
+    "bbox": 1434
+  }
+]

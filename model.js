@@ -53,8 +53,8 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   paintMode=mode;const my=++paintToken;
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   const t=window.KH_VIEW.tileset;if(t)t.style=paintStyle[mode];
-  for(const [mesh,id,tint] of detailMeshes)if(mesh?.ready){
-   const entry=mesh.getGeometryInstanceAttributes(id);if(entry)C.ColorGeometryInstanceAttribute.toValue(color(mode==='color'?tint:'#eee9dc'),entry.color);
+  for(const [mesh,id,tint,clean='#eee9dc'] of detailMeshes)if(mesh?.ready){
+   const entry=mesh.getGeometryInstanceAttributes(id);if(entry)C.ColorGeometryInstanceAttribute.toValue(color(mode==='color'?tint:clean),entry.color);
   }
   if(supplement?.ready){const entry=supplement.getGeometryInstanceAttributes('district-new');if(entry)C.ColorGeometryInstanceAttribute.toValue(color(mode==='color'?'#daa57c':'#eee9da'),entry.color);}
   const image=await imageryFor(mode);if(viewer.isDestroyed()||my!==paintToken)return;
@@ -62,13 +62,30 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   currentImage=viewer.imageryLayers.addImageryProvider(image);scene.requestRender();
  }
  let launchingWorkbench=false;
- async function workbench(mode,panel){
+ async function workbench(mode,panel,theme){
   if(launchingWorkbench)return;launchingWorkbench=true;
-  window.KH_PENDING_MODE=mode;window.KH_OPEN_PANEL=panel;
+  window.KH_PENDING_MODE=mode;window.KH_OPEN_PANEL=panel;window.KH_PENDING_THEME=theme;
+  if(theme){
+   const p=scene.canvas;
+   const hit=scene.globe.pick(camera.getPickRay(new C.Cartesian2(p.clientWidth/2,p.clientHeight/2)),scene);
+   if(hit){
+    const c=C.Cartographic.fromCartesian(hit), cx=(w+e)/2,cy=(s+n)/2;
+    window.KH_PENDING_BOOKMARK={
+     x:(C.Math.toDegrees(c.longitude)-cx)*111320*Math.cos(C.Math.toRadians(cy)),
+     y:(C.Math.toDegrees(c.latitude)-cy)*110727,
+     zoom:Math.min(42,Math.max(1,12000/camera.positionCartographic.height)),
+     pitch:Math.min(Math.PI/2,Math.max(.33,-camera.pitch))
+    };
+   }
+  }
   window.KH_FROM_NATIVE=true;
   if(!viewer.isDestroyed())viewer.destroy();
   status('載入圖層工作區');
   try{await window.KHCanvas()}catch(err){status('圖層載入失敗，請重新整理');console.error(err)}
+ }
+ for(const key of ['use','plan']){
+  const btn=document.getElementById('theme-'+key);
+  if(btn){btn.hidden=false;btn.onclick=()=>void workbench(paintMode,null,key);}
  }
  for (const id of ['layers-panel','exports-panel']){
   const panel=document.getElementById(id);panel.hidden=false;
@@ -110,8 +127,52 @@ const access=async(url,kind)=>{const r=await fetch(url);if(!r.ok)throw new Error
   }
   return addVertices(v,t,mat,id);
  }
+ if(details.enabled){
+  const hw=/HW|HU|1W|1U|RE/;
+  for(const major of [false,true]){
+   const id='ground-road-'+major,rows=details.ground.filter(r=>hw.test(r.category)===major);
+   const tint=window.KHSceneDetail.surfaceTone(major?'HW':'',true);
+   detailMeshes.push([roadBatch(rows,(x,y)=>isGround(x,y)+.23,window.KHSceneDetail.surfaceTone(major?'HW':'',paintMode==='color'),id),id,tint,window.KHSceneDetail.surfaceTone(major?'HW':'',false)]);
+  }
+ }
+ for(const k of ['sidewalk','median']){
+  const [_,tint,clean,z]=window.KHSceneDetail.styles[k],id='street-'+k;
+  const rows=(details.streets?.[k]||[]).map(rings=>({polys:[rings]}));
+  detailMeshes.push([roadBatch(rows,(x,y)=>isGround(x,y)+z,paintMode==='color'?tint:clean,id),id,tint,clean]);
+ }
+ const deviceMeshes=new Map();
+ function updateDeviceMeshes(){
+  if(viewer.isDestroyed())return;
+  const alt=camera.positionCartographic.height, cv=scene.canvas;
+  const hit=alt<1300?scene.globe.pick(camera.getPickRay(new C.Cartesian2(cv.clientWidth/2,cv.clientHeight/2)),scene):null;
+  const required=new Set();
+  if(hit){
+   const g=C.Cartographic.fromCartesian(hit);
+   const x0=(C.Math.toDegrees(g.longitude)-midX)*lonM,y0=(C.Math.toDegrees(g.latitude)-midY)*latM;
+   const maxDist=Math.min(1950,Math.max(570,alt*1.48));
+   for(const k of ['lamp','signal']){
+    const [_,tint,clean]=window.KHSceneDetail.styles[k];
+    for(const tile of (details.chunks?.[k]||new Map()).values()){
+     const id='street-'+k+'-'+tile.key;if(Math.hypot(tile.x-x0,tile.y-y0)>maxDist)continue;
+     required.add(id);if(deviceMeshes.has(id))continue;
+     const v=[],t=[];
+     for(const [x,y,ht] of tile.rows){
+      const b=isGround(x,y)+.3,end=b+(ht>0?ht:k==='lamp'?7:4.4);
+      for(const box of window.KHSceneDetail.cubes(x,y,b,end,k)){const i=v.length;v.push(...box);for(const j of window.KHSceneDetail.triangles)t.push(i+j);}
+     }
+     const mesh=addVertices(v,t,paintMode==='color'?tint:clean,id);
+     if(mesh){const meta=[mesh,id,tint,clean];deviceMeshes.set(id,meta);detailMeshes.push(meta);}
+    }
+   }
+  }
+  for(const [id,meta] of deviceMeshes)if(!required.has(id)){
+   scene.primitives.remove(meta[0]);const i=detailMeshes.indexOf(meta);if(i>=0)detailMeshes.splice(i,1);deviceMeshes.delete(id);
+  }
+  scene.requestRender();
+ }
+ camera.moveEnd.addEventListener(updateDeviceMeshes);
  for(const [c,name] of [['white','#fbf8ee'],['yellow','#e7ba5d']]){
-  roadBatch(details.markings.filter(row=>row[0]===c).map(row=>({polys:[[row[2]]]})),(x,y)=>isGround(x,y)+.36,name,'marking-'+c);
+  roadBatch(details.markings.filter(row=>row[0]===c).map(row=>({polys:[[row[2]]]})),(x,y)=>isGround(x,y)+.41,name,'marking-'+c);
  }
  for(const g of details.landmarks){
   const tint=g.color||'#f9f5e9';

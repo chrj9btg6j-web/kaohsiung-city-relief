@@ -9,3 +9,13 @@
 - [交通部 · 大港橋](https://web02.mtnet.gov.tw/0/News/Detail/47889?Type=O)、[高雄旅遊網 · 大港橋](https://khh.travel/zh-tw/attractions/detail/1147/)：大港橋尺寸與結構；[港區土地開發](https://www.kpld.com.tw/attach/9773199203.pdf#page=43)：大港倉 KD7–KD10 配置、開口與外觀；倉庫樓高為依圖估計。
 - [捷運工程局 · 愛河輕軌橋](https://mtbu.kcg.gov.tw/Station/C001410?PageType=1&id=6ac2175e-c901-4458-a068-f092a791d391)：愛河輕軌橋。
 - Earcut 2.2.4：ISC license（附檔）。
+
+## 街道與用地圖層
+人行道、分隔島、標線、路燈、號誌位置與大港橋可獨立顯示。現況用地開關同時顯示用地平面與依落點地面用途著色的房屋；都市計畫立體邊界 24 m 為表現高度，不代表法定高度。
+- [內政部國土管理署「人行道」2026.06](https://data.gov.tw/dataset/58791)：官方人行道現況面資料，依視窗裁切。
+- [高雄市政府工務局公園處路燈清冊](https://data.gov.tw/dataset/104467)：模型範圍內的路燈及可取得之高度，分區來源見 streetlights-sources.json。
+- [© OpenStreetMap 貢獻者](https://www.openstreetmap.org/copyright)（ODbL）：標為 highway=traffic_signals 的位置；圖示是定點表示，不代表實測燈桿位置或燈組數量。[Geofabrik Taiwan extract 2026-12-06](https://download.geofabrik.de/asia/taiwan.html)，本範圍摘錄 osm-signals.geojson。
+- [國土測繪中心 · 2024 年都市計畫正射影像](https://maps.nlsc.gov.tw/wmtsTOPON1KPHOTO/1.0.0/WMTSCapabilities.xml)：中央公園西側中華三路／五福三路標線及實體分隔島。
+- [內政部國土測繪中心 · 國土利用現況調查](https://maps.nlsc.gov.tw/pro/get_map_message.jsp)：即時取用公開 WMS LUIMAP，依官方色碼分類；未鏡像存放地圖影像。
+- [高雄市政府都市發展局 · 空間圖資](https://urbangisdata.kcg.gov.tw/ODA/web_page/ODA020100.jsp)：高雄市主要計畫、經貿園區、鳳山、澄清湖官方分區資料，以概括類別顯示。
+- OpenStreetMap 已明確標識的道路分隔島封閉輪廓，摘錄見 osm-medians.geojson（ODbL）。

@@ -56,3 +56,15 @@ summary::-webkit-details-marker{display:none}
 
 .layer-panel[open]{overscroll-behavior:contain}.export-content button:active,.view button:active,.modes button:active{transform:scale(.97)}
 @media(prefers-reduced-motion:no-preference){button{transition:background-color .15s ease,transform .1s ease}}
+
+.themes{position:absolute;z-index:1;display:flex;gap:2px;left:50%;top:calc(75px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:2px;white-space:nowrap}
+.themes:has(button[hidden]+button[hidden]){display:none}
+.themes button{min-height:38px;padding:.47rem .58rem;font-size:.81rem;border-radius:5px}
+.themes button[aria-busy="true"]{opacity:.62}
+.theme-legend{position:absolute;z-index:2;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(66vw,330px);background:var(--panel);border:1px solid var(--edge);border-radius:8px;font-size:.75rem;padding:.22rem .56rem}
+.theme-group summary{padding:.38rem;cursor:pointer}
+.theme-swatches{display:grid;grid-template-columns:1fr 1fr;gap:.4rem .5rem;max-height:31vh;overflow:auto;padding:.42rem}
+.theme-swatches span{display:flex;gap:.32rem;align-items:center}.theme-swatches i{width:9px;height:9px;flex:none;border-radius:1px}
+@media(max-width:550px){.themes{top:calc(64px + env(safe-area-inset-top))}.themes button{font-size:.76rem;padding:.47rem .42rem}.themes svg{width:13px;height:13px}.theme-legend{bottom:calc(67px + env(safe-area-inset-bottom))}}
+@media(max-width:350px){.themes svg{display:none}}
+.theme-group a{color:var(--text);display:block;padding:.35rem}

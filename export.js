@@ -15,14 +15,16 @@ for(const node of document.querySelectorAll('[data-icon]')){
  const k=node.dataset.icon;if(paths[k])node.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24">'+paths[k]+'</svg>');
 }
 function file(blob,name){const href=URL.createObjectURL(blob),a=document.createElement('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)}
-const palette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.32,.45,.53],bridge:[.55,.49,.43],marking:[.93,.89,.75],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
-const label={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁與大港橋',marking:'路口標線',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
+const basePalette={terrain:[.76,.75,.67],water:[.35,.57,.67],park:[.37,.58,.45],open:[.58,.66,.43],road:[.32,.45,.53],bridge:[.55,.49,.43],dagang:[.91,.86,.74],sidewalk:[.88,.80,.67],median:[.54,.63,.48],lamp:[.42,.46,.50],signal:[.22,.24,.25],marking:[.93,.89,.75],markingYellow:[.89,.68,.24],rail:[.58,.39,.53],elevated:[.66,.42,.31],build:[.81,.61,.43],facility:[.87,.51,.32]};
+const baseLabel={terrain:'地形',water:'水體',park:'公園',open:'開放空間',road:'道路與步道',bridge:'道路橋梁',dagang:'大港橋',sidewalk:'人行道',median:'分隔島',lamp:'路燈',signal:'交通號誌',marking:'白色標線',markingYellow:'黃色標線',rail:'平面輕軌與鐵道',elevated:'高架捷運與輕軌',build:'一般房屋',facility:'知名設施'};
 const xml=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
 function createDae(o){
  if(typeof window.earcut!=='function')throw Error('缺少多邊形匯出元件');
- const meshes={}, {flags,over,buildings,details,h,X,Y,arches,flat}=o;
+ const meshes={}, {flags,over,buildings,details,h,X,Y,arches,flat,themes}=o;
+ const label={...baseLabel},palette={...basePalette}, alpha={},currentTint=new Map();
+ const group=(k,title,tint,opacity)=>{palette[k]=tint.slice(1).match(/../g).map(c=>parseInt(c,16)/255);label[k]=title;alpha[k]=opacity;meshes[k]={p:[],t:[]};};
  const hh=(!flags.terrain||flat)?()=>0:h;
- for(const k of Object.keys(label))if(flags[k])meshes[k]={p:[],t:[]};
+ for(const k of Object.keys(label))if(flags[k]||(k==='markingYellow'&&flags.marking))meshes[k]={p:[],t:[]};
  const push=(target,vertices,ids)=>{
    if(!target||!ids.length)return;
    const start=target.p.length/3;
@@ -85,23 +87,48 @@ function createDae(o){
  }
  if(meshes.road)for(const row of over.path||[])ribbon('road',row[1].map(([x,y])=>[x,y,hh(x,y)+.22]),.65);
  if(meshes.elevated)for(const l of arches.rail)ribbon('elevated',l,2.9);
- if(meshes.marking)for(const [ink,kind,ring] of details?.markings||[])polygon('marking',[ring],()=>0,q=>hh(q[0],q[1])+.38);
+ if(meshes.marking)for(const [ink,kind,ring] of details?.markings||[])polygon(ink==='yellow'?'markingYellow':'marking',[ring],()=>0,q=>hh(q[0],q[1])+.41);
+ for(const k of ['sidewalk','median'])if(meshes[k])for(const rings of details?.streets?.[k]||[]){
+  const z=window.KHSceneDetail.styles[k][3];
+  polygon(k,rings,p=>hh(p[0],p[1])+.23,p=>hh(p[0],p[1])+z,true);
+ }
+ for(const k of ['lamp','signal'])if(meshes[k])for(const [x,y,ht] of details?.streets?.[k]||[]){
+  const b=hh(x,y)+.3,end=b+(ht>0?ht:k==='lamp'?7:4.4);
+  for(const box of window.KHSceneDetail.cubes(x,y,b,end,k))push(meshes[k],box,window.KHSceneDetail.triangles);
+ }
  const explicitBridge=(details?.landmarks||[]).some(m=>(m.layer||'bridge')==='bridge');
- for(const g of details?.landmarks||[]) if(meshes[g.layer||'bridge'])push(meshes[g.layer||'bridge'],g.positions,g.triangles.flat());
- if(meshes.bridge&&arches.dagang&&!explicitBridge){
-   polygon('bridge',[arches.dagang.ring],()=>arches.dagang.z-.65,()=>arches.dagang.z,true);
-   const r=arches.dagang.ribs;for(const line of r)ribbon('bridge',line,.25);
+ for(const g of details?.landmarks||[]){const k=(!g.layer||g.layer==='bridge')?'dagang':g.layer;if(meshes[k])push(meshes[k],g.positions,g.triangles.flat());}
+ if(meshes.dagang&&arches.dagang&&!explicitBridge){
+   polygon('dagang',[arches.dagang.ring],()=>arches.dagang.z-.65,()=>arches.dagang.z,true);
+   const r=arches.dagang.ribs;for(const line of r)ribbon('dagang',line,.25);
+ }
+ if(themes?.planning){
+  const d=themes.planning;
+  for(let i=0;i<d.legend.length;i++)group('plan_'+i,'都市計畫 · '+d.legend[i][0],d.legend[i][1],.28);
+  for(const {id,poly} of d.rows)polygon('plan_'+id,poly,p=>hh(p[0],p[1])+.49,p=>hh(p[0],p[1])+24.49,true);
+ }
+ if(themes?.current){
+  const d=themes.current;
+  for(let i=0;i<d.legend.length;i++){
+   const [name,tint]=d.legend[i];
+   if(d.rows.some(o=>o.id===i))group('use_'+i,'現況用地 · '+name,tint,1);
+   if(flags.build||flags.facility){group('usebuilding_'+i,'現況建物 · '+name,tint,1);currentTint.set(tint,'usebuilding_'+i);}
+  }
+  for(const {id,poly} of d.rows)polygon('use_'+id,poly,()=>0,p=>hh(p[0],p[1])+.075);
  }
  for(const b of buildings){
   const group=b.fid===undefined?'build':'facility';
   const z=hh(b.x,b.y);
-  polygon(group,b.rings||[b.pts],()=>z+b.relBase,()=>z+b.relTop,true);
+  if(flags[group]){
+   const tint=themes?.current?.index?window.KHThemes.buildingTint(themes.current.index,b):null;
+   polygon(currentTint.get(tint)||group,b.rings||[b.pts],()=>z+b.relBase,()=>z+b.relTop,true);
+  }
  }
  const chunks=[], names=Object.keys(meshes).filter(k=>meshes[k].t.length);
  if(!names.length)throw Error('至少選一個含有資料的圖層');
  const date=new Date().toISOString();
  chunks.push('<?xml version="1.0" encoding="UTF-8"?>\n<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset><created>'+date+'</created><modified>'+date+'</modified><unit name="meter" meter="1"/><up_axis>Z_UP</up_axis></asset><library_effects>');
- for(const k of names)chunks.push('<effect id="e_'+k+'"><profile_COMMON><technique sid="common"><lambert><diffuse><color>'+palette[k].join(' ')+' 1</color></diffuse></lambert></technique></profile_COMMON></effect>');
+ for(const k of names)chunks.push('<effect id="e_'+k+'"><profile_COMMON><technique sid="common"><lambert><diffuse><color>'+palette[k].join(' ')+' 1</color></diffuse>'+(alpha[k]<1?'<transparent opaque="A_ONE"><color>1 1 1 1</color></transparent><transparency><float>'+alpha[k]+'</float></transparency>':'')+'</lambert></technique></profile_COMMON></effect>');
  chunks.push('</library_effects><library_materials>');
  for(const k of names)chunks.push('<material id="m_'+k+'"><instance_effect url="#e_'+k+'"/></material>');
  chunks.push('</library_materials><library_geometries>');
